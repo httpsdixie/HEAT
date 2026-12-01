@@ -297,19 +297,6 @@
                   <strong class="sn-health-value" id="sn-weather">No data</strong>
                   <span class="sn-health-sub">Reported condition</span>
                 </div>
-                <div class="sn-health-item analytics-interactive-card"
-                     tabindex="0"
-                     data-tip-title="FORECAST"
-                     data-tip-description="A rough rain-potential trend based on changes between recent humidity and pressure readings. This is not a calibrated weather forecast."
-                     data-tip-points="Rain potential rising: humidity increased at least 5 percentage points while pressure fell at least 1 hPa|Rain potential easing: humidity fell at least 5 percentage points while pressure rose at least 1 hPa|Conditions stable: both readings changed less than those thresholds|Mixed signals: humidity and pressure trends do not agree"
-                     data-tip-reading="The estimate requires two readings at least 15 minutes apart, with the latest within 15 minutes.">
-                  <span class="sn-health-label">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11" aria-hidden="true"><path d="M2 12h5m15 0h-5M12 2v5m0 15v-5M4.9 4.9l3.5 3.5m7.2 7.2 3.5 3.5M4.9 19.1l3.5-3.5m7.2-7.2 3.5-3.5"/></svg>
-                    Forecast
-                  </span>
-                  <strong class="sn-health-value" id="sn-forecast">Unavailable</strong>
-                  <span class="sn-health-sub" id="sn-forecast-sub">Needs recent humidity and pressure readings</span>
-                </div>
               </div>
 
               <!-- Subheading: Telemetry -->
@@ -1308,7 +1295,7 @@
     /* ── Health grid ── */
     .sn-health-grid {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
       align-items: stretch;
       flex: 1 1 0;

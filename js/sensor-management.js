@@ -965,41 +965,6 @@
     };
   }
 
-  function estimateWeatherTrend(sensor) {
-    const readings = sensor.recentReadings
-      .map((reading) => ({
-        ageMinutes: reading.ageMinutes,
-        humidity: reading.humidity,
-        pressure: reading.pressure
-      }))
-      .filter((reading) => Number.isFinite(reading.ageMinutes) && reading.ageMinutes >= 0)
-      .sort((a, b) => a.ageMinutes - b.ageMinutes);
-
-    const latest = readings[0];
-    if (!latest || latest.ageMinutes > 15) {
-      return null;
-    }
-
-    const previous = readings.slice(1).find((reading) => {
-      const separationMinutes = reading.ageMinutes - latest.ageMinutes;
-      return reading.ageMinutes <= 90 && separationMinutes >= 15;
-    });
-    if (!previous ||
-        typeof latest.humidity !== 'number' || !Number.isFinite(latest.humidity) || latest.humidity < 0 || latest.humidity > 100 ||
-        typeof previous.humidity !== 'number' || !Number.isFinite(previous.humidity) || previous.humidity < 0 || previous.humidity > 100 ||
-        typeof latest.pressure !== 'number' || !Number.isFinite(latest.pressure) || latest.pressure < 300 || latest.pressure > 1200 ||
-        typeof previous.pressure !== 'number' || !Number.isFinite(previous.pressure) || previous.pressure < 300 || previous.pressure > 1200) {
-      return null;
-    }
-
-    const humidityChange = latest.humidity - previous.humidity;
-    const pressureChange = latest.pressure - previous.pressure;
-    if (humidityChange >= 5 && pressureChange <= -1) return 'Rain potential rising';
-    if (humidityChange <= -5 && pressureChange >= 1) return 'Rain potential easing';
-    if (Math.abs(humidityChange) < 5 && Math.abs(pressureChange) < 1) return 'Conditions stable';
-    return 'Mixed signals';
-  }
-
   function resetInspector() {
     const nodeExportBtn = document.getElementById('sensor-node-export-btn');
     if (nodeExportBtn) {
@@ -1021,8 +986,6 @@
       'sn-sensor-status': 'No data',
       'sn-sensor-status-sub': 'Reported by sensor',
       'sn-weather': 'No data',
-      'sn-forecast': 'Unavailable',
-      'sn-forecast-sub': 'Needs recent humidity and pressure readings',
       'sn-temp': '—',
       'sn-humidity': '—',
       'sn-pressure': '—',
@@ -1097,15 +1060,6 @@
     }
     const weather = document.getElementById('sn-weather');
     if (weather) weather.textContent = sensor.weather && sensor.weather !== '--' ? sensor.weather : '—';
-    const estimate = estimateWeatherTrend(sensor);
-    const forecast = document.getElementById('sn-forecast');
-    if (forecast) forecast.textContent = estimate || 'Unavailable';
-    const forecastSub = document.getElementById('sn-forecast-sub');
-    if (forecastSub) {
-      forecastSub.textContent = estimate
-        ? 'Humidity and pressure trend estimate · not a forecast'
-        : 'Needs two fresh humidity and pressure readings';
-    }
 
     // Last seen
     const lastSeen = document.getElementById('sn-last-seen');
