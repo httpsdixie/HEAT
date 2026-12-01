@@ -49,6 +49,9 @@ echo Running database backup...
 %PYTHON_EXE% scripts\backup_db.py
 if errorlevel 1 echo Warning: backup did not complete. Check DB\backups\.
 start "ORCHID serial logger" /b cmd /c "cd /d ""%~dp0DB"" && call run.bat"
+:: Wait for server to start then open the browser at the correct URL
+timeout /t 3 /nobreak >nul
+start "" "http://127.0.0.1:5500/html/dashboard.html"
 call :run_server %*
 exit /b %errorlevel%
 
@@ -62,7 +65,7 @@ exit /b %errorlevel%
 
 :run_server
 :server_loop
-%PYTHON_EXE% scripts\serve.py %*
+%PYTHON_EXE% scripts\serve.py --no-browser %*
 echo.
 echo ============================================================
 echo   ORCHID stopped. Restarting in 5 seconds...
