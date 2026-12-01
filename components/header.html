@@ -160,59 +160,16 @@
           <button class="btn btn-primary" type="submit">Save password</button>
         </form>
         <div class="account-auth-recovery" id="auth-password-recovery" hidden>
-          <!-- Step 0: request the code -->
-          <form class="account-auth-form" id="auth-reset-request-form">
-            <button class="btn btn-secondary" type="submit">Send a recovery code</button>
-          </form>
-          <!-- Step 1: enter OTP -->
+          <!-- Reset is handled by reset-password.bat, launched automatically -->
+          <form class="account-auth-form" id="auth-reset-request-form" hidden></form>
           <form class="account-auth-form" id="auth-reset-otp-form" hidden>
-            <p class="account-auth-step-hint" id="auth-reset-otp-hint">A six-digit code was sent to the administrator email. Enter it below.</p>
-            <div class="otp-field" role="group" aria-label="Six-digit recovery code">
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="one-time-code" aria-label="Digit 1" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 2" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 3" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 4" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 5" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 6" />
-            </div>
-            <button class="btn btn-primary" type="submit">Verify code</button>
-            <button class="account-auth-link" id="auth-resend-code" type="button">Resend code</button>
+            <button id="auth-resend-code" hidden></button>
           </form>
-          <!-- Step 2: set new password (shown after OTP verified) -->
-          <form class="account-auth-form" id="auth-reset-confirm-form" hidden>
-            <p class="account-auth-step-hint">Code verified. Enter your new administrator password.</p>
-            <label>New administrator password
-              <span class="password-input-wrap">
-                <input id="auth-reset-password" name="new_password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
-                <button class="password-visibility-toggle" type="button" aria-label="Show password" title="Show password">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                    <path class="password-visibility-slash" d="m3 3 18 18" hidden></path>
-                  </svg>
-                </button>
-              </span>
-            </label>
-            <ul class="pw-rules" aria-live="polite" data-for="auth-reset-password">
-              <li data-rule="length">At least 8 characters</li>
-              <li data-rule="upper">At least 1 uppercase letter</li>
-              <li data-rule="number">At least 1 number</li>
-              <li data-rule="special">At least 1 special character (!@#$%^&amp;*)</li>
-            </ul>
-            <label>Confirm new password
-              <span class="password-input-wrap">
-                <input id="auth-reset-password-confirm" name="confirm_password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
-                <button class="password-visibility-toggle" type="button" aria-label="Show password" title="Show password">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                    <path class="password-visibility-slash" d="m3 3 18 18" hidden></path>
-                  </svg>
-                </button>
-              </span>
-            </label>
-            <button class="btn btn-primary" type="submit">Reset password</button>
-          </form>
+          <form class="account-auth-form" id="auth-reset-confirm-form" hidden></form>
+          <p class="account-auth-step-hint" style="text-align:left;line-height:1.7">
+            The <strong>ORCHID Password Reset</strong> tool has opened in a new window.<br><br>
+            Follow the instructions there, then come back and sign in.
+          </p>
           <button class="account-auth-link" id="auth-reset-back" type="button">Back to sign in</button>
         </div>
         <p class="account-auth-status" id="account-auth-status" role="status" aria-live="polite"></p>
