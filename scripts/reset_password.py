@@ -30,6 +30,21 @@ from pathlib import Path
 # ── Locate the database (same logic as serve.py) ─────────────────────────────
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+
+# Load .env so ORCHID_DB_FILE is picked up automatically
+_env_file = ROOT_DIR / ".env"
+if _env_file.exists():
+    with open(_env_file, encoding="utf-8") as _f:
+        for _line in _f:
+            _entry = _line.strip()
+            if not _entry or _entry.startswith("#") or "=" not in _entry:
+                continue
+            _name, _value = _entry.split("=", 1)
+            _name, _value = _name.strip(), _value.strip()
+            if len(_value) >= 2 and _value[0] == _value[-1] and _value[0] in ('"', "'"):
+                _value = _value[1:-1]
+            os.environ.setdefault(_name, _value)
+
 DB_FILE  = Path(os.environ.get("ORCHID_DB_FILE", ROOT_DIR / "DB" / "orchid.db"))
 
 # ── Password rules (must match serve.py valid_password) ──────────────────────
