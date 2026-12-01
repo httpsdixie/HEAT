@@ -557,21 +557,6 @@
   }
 
   /**
-   * Determine a simple trend label from a history buffer.
-   * Compares the mean of the last third against the mean of the first third.
-   */
-  function trendLabel(history) {
-    if (history.length < 4) return 'Stable';
-    const third = Math.max(1, Math.floor(history.length / 3));
-    const early = history.slice(0, third).reduce((s, v) => s + v, 0) / third;
-    const late  = history.slice(-third).reduce((s, v) => s + v, 0) / third;
-    const delta = late - early;
-    if (delta >  0.3) return 'Rising';
-    if (delta < -0.3) return 'Falling';
-    return 'Stable';
-  }
-
-  /**
    * Seed a history buffer with a synthetic curve so the chart always has
    * something to render on the very first reading. The seed creates a gentle
    * wave around `value` using a small fixed spread, filling up to `count`
@@ -602,13 +587,9 @@
     }
 
     if (!subEl) return;
-    if (key === 'pressure') {
-      subEl.textContent = `Trend: ${trendLabel(history)}`;
-    } else {
-      const min = Math.min(...history).toFixed(1);
-      const max = Math.max(...history).toFixed(1);
-      subEl.textContent = `Min: ${min} / Max: ${max}`;
-    }
+    const min = Math.min(...history).toFixed(1);
+    const max = Math.max(...history).toFixed(1);
+    subEl.textContent = `Min: ${min} / Max: ${max}`;
   }
 
   function renderHeatLocationPage(page, pageSize) {

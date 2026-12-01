@@ -85,20 +85,16 @@ journalctl --user -u orchid-logger -f
 
 ## Part 2 — Emergency password reset
 
-ORCHID's normal password recovery sends a verification code to the
-administrator email. If that email is unreachable or SMTP is not
-configured, you will not receive the code and cannot sign in.
-
-The emergency reset tool bypasses email entirely and sets a new password
-directly in the database.
+ORCHID's **Forgot password?** flow resets the password locally from the
+computer running the app; it does not use email. If the app-based reset is
+unavailable, the emergency reset tool can set a new password directly in
+the database.
 
 ---
 
 ### When to use it
 
-- You forgot the administrator password and cannot receive a recovery email
-- SMTP is not configured and password recovery fails
-- The administrator email address is no longer accessible
+- You forgot the administrator password and the app-based local reset is unavailable
 
 ---
 
@@ -125,7 +121,7 @@ directly in the database.
    ```
 
 The tool will:
-1. Find the administrator account in the database and show the name and email
+1. Find the administrator account in the database and show the administrator name
 2. Ask you to type a new password (characters are hidden as you type)
 3. Ask you to type it a second time to confirm
 4. Write the new password to the database and confirm success

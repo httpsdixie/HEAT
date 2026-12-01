@@ -5,6 +5,26 @@
  * Adheres strictly to PROJECT_RULES.md
  */
 
+const ORCHID_PASSWORD_RULES = [
+  { key: 'length', label: 'At least 8 characters', test: (value) => value.length >= 8 },
+  { key: 'upper', label: 'At least 1 uppercase letter', test: (value) => /[A-Z]/.test(value) },
+  { key: 'number', label: 'At least 1 number', test: (value) => /[0-9]/.test(value) },
+  { key: 'special', label: 'At least 1 special character', test: (value) => /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(value) },
+];
+
+const isValidOrchidPassword = (value) => ORCHID_PASSWORD_RULES.every((rule) => rule.test(value));
+
+const updateOrchidPasswordChecklist = (input, list) => {
+  const update = () => {
+    ORCHID_PASSWORD_RULES.forEach((rule) => {
+      const item = list.querySelector(`[data-rule="${rule.key}"]`);
+      if (item) item.classList.toggle('pw-rule--met', rule.test(input.value));
+    });
+  };
+  input.addEventListener('input', update);
+  update();
+};
+
 // Global Toast Controller
 window.OrchidToast = {
   stackLimit: 3,
@@ -201,145 +221,41 @@ window.OrchidComponentLoader = {
   async ensureAuthentication() {
     const gate = document.getElementById('account-auth-gate');
     const loginForm = document.getElementById('auth-login-form');
+    const localResetForm = document.getElementById('auth-local-reset-form');
     const setupForm = document.getElementById('auth-setup-form');
-    const recovery = document.getElementById('auth-password-recovery');
-    const resetRequestForm = document.getElementById('auth-reset-request-form');
-    const resetOtpForm = document.getElementById('auth-reset-otp-form');
-    const resetConfirmForm = document.getElementById('auth-reset-confirm-form');
     const forgotPasswordButton = document.getElementById('auth-forgot-password');
-    const resetBackButton = document.getElementById('auth-reset-back');
-    const resendCodeButton = document.getElementById('auth-resend-code');
+    const localResetBackButton = document.getElementById('auth-local-reset-back');
     const status = document.getElementById('account-auth-status');
     const retry = document.getElementById('auth-retry');
     const description = document.getElementById('account-auth-description');
     const title = document.getElementById('account-auth-title');
     if (!gate && !document.getElementById('header-mount')) return true;
-    if (!gate || !loginForm || !setupForm || !recovery || !resetRequestForm ||
-        !resetOtpForm || !resetConfirmForm || !forgotPasswordButton || !resetBackButton ||
-        !resendCodeButton || !status || !retry) {
+    if (!gate || !loginForm || !localResetForm || !setupForm || !forgotPasswordButton ||
+        !localResetBackButton || !status || !retry) {
       throw new Error('The administrator access form could not be loaded.');
     }
-    // Holds the verified OTP code between step 1 and step 2
-    let verifiedResetCode = null;
-
-    // ── OTP box helpers ─────────────────────────────────────────
-    const otpDigits = () => Array.from(resetOtpForm.querySelectorAll('.otp-digit'));
-
-    const getOtpValue = () => otpDigits().map((el) => el.value).join('');
-
-    const clearOtpBoxes = () => {
-      otpDigits().forEach((el) => {
-        el.value = '';
-        el.classList.remove('otp-digit--filled', 'otp-digit--error');
-      });
-    };
-
-    const focusFirstOtpBox = () => {
-      const first = resetOtpForm.querySelector('.otp-digit');
-      if (first) first.focus();
-    };
-
-    const shakeOtpBoxes = () => {
-      otpDigits().forEach((el) => {
-        el.classList.add('otp-digit--error');
-        el.addEventListener('animationend', () => el.classList.remove('otp-digit--error'), { once: true });
-      });
-    };
-
-    const initOtpBoxes = () => {
-      const digits = otpDigits();
-      digits.forEach((box, index) => {
-        // Only allow digits
-        box.addEventListener('keydown', (event) => {
-          if (event.key === 'Backspace') {
-            event.preventDefault();
-            if (box.value) {
-              box.value = '';
-              box.classList.remove('otp-digit--filled');
-            } else if (index > 0) {
-              const prev = digits[index - 1];
-              prev.value = '';
-              prev.classList.remove('otp-digit--filled');
-              prev.focus();
-            }
-            return;
-          }
-          if (event.key === 'ArrowLeft' && index > 0) { digits[index - 1].focus(); return; }
-          if (event.key === 'ArrowRight' && index < digits.length - 1) { digits[index + 1].focus(); return; }
-          // Block non-digit, non-navigation keys
-          if (!/^\d$/.test(event.key) && !event.metaKey && !event.ctrlKey) {
-            event.preventDefault();
-          }
-        });
-
-        box.addEventListener('input', () => {
-          // Strip non-digits and keep only first char
-          const digit = box.value.replace(/\D/g, '').slice(-1);
-          box.value = digit;
-          box.classList.toggle('otp-digit--filled', digit !== '');
-          if (digit && index < digits.length - 1) {
-            digits[index + 1].focus();
-          }
-        });
-
-        // Select on focus so typing over an existing digit works cleanly
-        box.addEventListener('focus', () => box.select());
-      });
-
-      // Paste: spread pasted digits across boxes
-      digits[0].addEventListener('paste', (event) => {
-        event.preventDefault();
-        const pasted = (event.clipboardData || window.clipboardData)
-          .getData('text').replace(/\D/g, '').slice(0, 6);
-        pasted.split('').forEach((char, i) => {
-          if (digits[i]) {
-            digits[i].value = char;
-            digits[i].classList.add('otp-digit--filled');
-          }
-        });
-        const next = digits[Math.min(pasted.length, digits.length - 1)];
-        if (next) next.focus();
-      });
-    };
-
-    initOtpBoxes();
 
     // ── Password strength rules ──────────────────────────────────
-    const PW_RULES = [
-      { key: 'length',  label: 'At least 8 characters',              test: (v) => v.length >= 8 },
-      { key: 'upper',   label: 'At least 1 uppercase letter',        test: (v) => /[A-Z]/.test(v) },
-      { key: 'number',  label: 'At least 1 number',                  test: (v) => /[0-9]/.test(v) },
-      { key: 'special', label: 'At least 1 special character',       test: (v) => /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(v) },
-    ];
-
-    const validatePassword = (value) => PW_RULES.every((rule) => rule.test(value));
-
     const initPasswordRules = (inputId) => {
       const input = document.getElementById(inputId);
       const list = gate.querySelector(`.pw-rules[data-for="${inputId}"]`);
       if (!input || !list) return;
-      input.addEventListener('input', () => {
-        const value = input.value;
-        PW_RULES.forEach((rule) => {
-          const li = list.querySelector(`[data-rule="${rule.key}"]`);
-          if (li) li.classList.toggle('pw-rule--met', rule.test(value));
-        });
-      });
+      updateOrchidPasswordChecklist(input, list);
     };
 
     initPasswordRules('auth-setup-password');
-    initPasswordRules('auth-reset-password');
+    initPasswordRules('auth-local-reset-password');
 
-    const updateAccountName = (name, email) => {
+    const updateAccountName = (name) => {
       document.querySelectorAll('.user-name').forEach((el) => { el.textContent = name; });
-      document.querySelectorAll('.user-role').forEach((el) => { el.textContent = email; });
+      document.querySelectorAll('.user-role').forEach((el) => { el.textContent = 'Administrator'; });
       const avatar = document.getElementById('btn-user-avatar');
       if (avatar) {
         avatar.setAttribute('aria-label', `User Profile: ${name}`);
-        avatar.setAttribute('data-tip', email || name);
+        avatar.setAttribute('data-tip', name);
       }
     };
-    const showGate = (accountExists, accountEmail, demoMode = false) => {
+    const showGate = (accountExists, demoMode = false) => {
       gate.hidden = false;
       title.textContent = accountExists ? 'Sign in to ORCHID' : 'Set up administrator access';
       description.textContent = demoMode
@@ -347,11 +263,10 @@ window.OrchidComponentLoader = {
         : accountExists
         ? 'Enter the shared administrator password to continue.'
         : 'Create a shared administrator password for this local installation.';
-      document.getElementById('auth-login-email').value = accountEmail || 'admin@orchid.local';
       loginForm.hidden = !accountExists;
       setupForm.hidden = accountExists;
-      recovery.hidden = true;
-      forgotPasswordButton.hidden = !accountExists || demoMode;
+      localResetForm.hidden = true;
+      forgotPasswordButton.hidden = !accountExists;
       status.textContent = '';
       retry.hidden = true;
     };
@@ -374,11 +289,11 @@ window.OrchidComponentLoader = {
         if (!response.ok) throw new Error(result.error || 'Could not check administrator access.');
         this.mockMode = Boolean(result.mock_mode);
         if (result.authenticated) {
-          updateAccountName(result.account.display_name, result.account.email);
+          updateAccountName(result.account.display_name);
           gate.hidden = true;
           return true;
         }
-        showGate(result.account_exists, result.account_email, result.mock_mode);
+        showGate(result.account_exists, result.mock_mode);
       } catch (error) {
         console.error('Could not check ORCHID administrator access.', error);
         gate.hidden = false;
@@ -428,93 +343,23 @@ window.OrchidComponentLoader = {
         }
       }
     });
-    forgotPasswordButton.addEventListener('click', async () => {
-      // Launch reset-password.bat locally instead of email recovery
-      try {
-        await fetch('/api/auth/launch-reset');
-      } catch (e) { /* ignore */ }
+    forgotPasswordButton.addEventListener('click', () => {
       loginForm.hidden = true;
-      recovery.hidden = false;
-      resetRequestForm.hidden = false;
-      resetOtpForm.hidden = true;
-      resetConfirmForm.hidden = true;
-      verifiedResetCode = null;
-      status.textContent = 'The password reset tool has been opened in a new window. Follow the instructions there, then come back and sign in.';
+      localResetForm.hidden = false;
+      status.textContent = '';
+      document.getElementById('auth-local-reset-password').focus();
     });
-    resetBackButton.addEventListener('click', () => {
-      recovery.hidden = true;
+    localResetBackButton.addEventListener('click', () => {
+      localResetForm.reset();
+      localResetForm.hidden = true;
       loginForm.hidden = false;
-      verifiedResetCode = null;
       status.textContent = '';
     });
-
-    // Helper: sends the recovery-code request and transitions to the OTP step
-    const sendRecoveryCode = async (triggerButton) => {
-      const originalLabel = triggerButton.textContent;
-      triggerButton.disabled = true;
-      triggerButton.textContent = 'Sending…';
-      try {
-        const result = await request('/api/auth/password-reset/request');
-        resetRequestForm.hidden = true;
-        resetOtpForm.hidden = false;
-        resetConfirmForm.hidden = true;
-        verifiedResetCode = null;
-        clearOtpBoxes();
-        status.textContent = '';
-        window.OrchidToast.show({
-          variant: 'info',
-          title: 'Recovery code sent',
-          message: result.message
-        });
-        focusFirstOtpBox();
-      } catch (error) {
-        window.OrchidToast.show({
-          variant: 'error',
-          title: 'Could not send recovery code',
-          message: error.message
-        });
-      } finally {
-        triggerButton.disabled = false;
-        triggerButton.textContent = originalLabel;
-      }
-    };
-
-    resetRequestForm.addEventListener('submit', async (event) => {
+    localResetForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      await sendRecoveryCode(resetRequestForm.querySelector('button[type="submit"]'));
-    });
-
-    resendCodeButton.addEventListener('click', async () => {
-      await sendRecoveryCode(resendCodeButton);
-    });
-
-    // Step 1 — verify OTP format client-side, then advance to step 2
-    resetOtpForm.addEventListener('submit', (event) => {
-      event.preventDefault();
-      const code = getOtpValue();
-      if (!/^\d{6}$/.test(code)) {
-        shakeOtpBoxes();
-        window.OrchidToast.show({
-          variant: 'warning',
-          title: 'Invalid code',
-          message: 'Enter the six-digit code exactly as it appears in the email.'
-        });
-        return;
-      }
-      // Store the code and advance to step 2
-      verifiedResetCode = code;
-      resetOtpForm.hidden = true;
-      resetConfirmForm.hidden = false;
-      document.getElementById('auth-reset-password').focus();
-    });
-
-    // Step 2 — submit new password (sends both the stored code + new password)
-    resetConfirmForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const submit = resetConfirmForm.querySelector('button[type="submit"]');
-      const newPassword = document.getElementById('auth-reset-password').value;
-      const confirmation = document.getElementById('auth-reset-password-confirm').value;
-      if (!validatePassword(newPassword)) {
+      const password = document.getElementById('auth-local-reset-password').value;
+      const confirmation = document.getElementById('auth-local-reset-confirm').value;
+      if (!isValidOrchidPassword(password)) {
         window.OrchidToast.show({
           variant: 'warning',
           title: 'Password too weak',
@@ -522,7 +367,7 @@ window.OrchidComponentLoader = {
         });
         return;
       }
-      if (newPassword !== confirmation) {
+      if (password !== confirmation) {
         window.OrchidToast.show({
           variant: 'warning',
           title: 'Passwords do not match',
@@ -530,26 +375,14 @@ window.OrchidComponentLoader = {
         });
         return;
       }
-      if (!verifiedResetCode) {
-        // Should not happen, but guard anyway
-        window.OrchidToast.show({
-          variant: 'error',
-          title: 'Session expired',
-          message: 'Go back and re-enter your recovery code.'
-        });
-        return;
-      }
+      const submit = localResetForm.querySelector('button[type="submit"]');
       const originalLabel = submit.textContent;
       submit.disabled = true;
       submit.textContent = 'Resetting…';
       try {
-        await request('/api/auth/password-reset/confirm', {
-          code: verifiedResetCode,
-          new_password: newPassword
-        });
-        resetConfirmForm.reset();
-        verifiedResetCode = null;
-        recovery.hidden = true;
+        await request('/api/auth/password-reset/local', { new_password: password });
+        localResetForm.reset();
+        localResetForm.hidden = true;
         loginForm.hidden = false;
         document.getElementById('auth-login-password').value = '';
         description.textContent = 'Your password was reset. Sign in with your new administrator password.';
@@ -560,12 +393,6 @@ window.OrchidComponentLoader = {
           message: 'Your password was reset. Sign in with your new password.'
         });
       } catch (error) {
-        // If the code was wrong/expired the server says so — drop back to OTP step
-        verifiedResetCode = null;
-        resetConfirmForm.hidden = true;
-        resetOtpForm.hidden = false;
-        clearOtpBoxes();
-        focusFirstOtpBox();
         window.OrchidToast.show({
           variant: 'error',
           title: 'Could not reset password',
@@ -580,7 +407,7 @@ window.OrchidComponentLoader = {
       event.preventDefault();
       const submit = setupForm.querySelector('button[type="submit"]');
       const password = document.getElementById('auth-setup-password').value;
-      if (!validatePassword(password)) {
+      if (!isValidOrchidPassword(password)) {
         window.OrchidToast.show({
           variant: 'warning',
           title: 'Password too weak',
@@ -595,7 +422,6 @@ window.OrchidComponentLoader = {
       try {
         await request('/api/auth/setup', {
           display_name: document.getElementById('auth-setup-name').value,
-          email: document.getElementById('auth-setup-email').value,
           password: document.getElementById('auth-setup-password').value
         });
         loginForm.hidden = false;
@@ -2012,7 +1838,7 @@ window.OrchidComponentLoader = {
               <ul style="color:var(--text-body);font-size:0.87rem;line-height:1.7;margin:0 0 16px;padding-left:18px;">
                 <li><strong style="color:var(--text-white);">Environmental readings</strong> — temperature, humidity, atmospheric pressure, heat index, and weather condition from deployed sensor nodes.</li>
                 <li><strong style="color:var(--text-white);">Node telemetry</strong> — sensor node ID, battery level, status flags, uptime, and geographic placement coordinates.</li>
-                <li><strong style="color:var(--text-white);">Administrator account</strong> — display name, email address, and a hashed password for the single system administrator. No public user accounts exist.</li>
+                <li><strong style="color:var(--text-white);">Administrator account</strong> — display name and a hashed password for the single system administrator. No public user accounts exist.</li>
                 <li><strong style="color:var(--text-white);">Audit events</strong> — a log of system actions (sign-in, sign-out, sensor placement changes) for operational accountability.</li>
               </ul>
 
@@ -2247,8 +2073,7 @@ window.OrchidComponentLoader = {
     const profileModalStatus = document.getElementById('profile-modal-status');
     const profilePages = document.getElementById('profile-pages');
     let profileAccount = {
-      display_name: document.querySelector('.user-name')?.textContent.trim() || 'System Officer',
-      email: document.querySelector('.user-role')?.textContent.trim() || ''
+      display_name: document.querySelector('.user-name')?.textContent.trim() || 'System Officer'
     };
     const showAccountToast = (variant, title, message) => {
       window.OrchidToast.show({ variant, title, message });
@@ -2265,13 +2090,11 @@ window.OrchidComponentLoader = {
     };
     const updateProfileHeader = () => {
       document.querySelectorAll('.user-name').forEach((el) => { el.textContent = profileAccount.display_name; });
-      document.querySelectorAll('.user-role').forEach((el) => { el.textContent = profileAccount.email; });
+      document.querySelectorAll('.user-role').forEach((el) => { el.textContent = 'Administrator'; });
       avatarBtn?.setAttribute('aria-label', `User Profile: ${profileAccount.display_name}`);
-      avatarBtn?.setAttribute('data-tip', profileAccount.email);
+      avatarBtn?.setAttribute('data-tip', profileAccount.display_name);
       const identityName = profilePages?.querySelector('#profile-identity-name');
-      const identityEmail = profilePages?.querySelector('#profile-identity-email');
       if (identityName) identityName.textContent = profileAccount.display_name;
-      if (identityEmail) identityEmail.textContent = profileAccount.email;
     };
     const closeProfileModal = () => {
       if (!profileModal) return;
@@ -2303,8 +2126,8 @@ window.OrchidComponentLoader = {
       const body = document.getElementById('orchid-modal-body');
       const descriptions = {
         'Edit display name': 'Update the name shown on your administrator profile.',
-        'Change email address': 'Verify both email addresses to keep your account secure.',
-        'Change password': 'Confirm it’s you with a one-time email code.'
+        'Change password': 'Password changes are available only from this computer.',
+        'Transfer data': 'Move a database backup between computers using a file.'
       };
       body.querySelector('#profile-edit-description').textContent = descriptions[title] || '';
       const form = body.querySelector('#profile-edit-form');
@@ -2317,7 +2140,7 @@ window.OrchidComponentLoader = {
             await onSubmit(form);
           } catch (error) {
             console.error(`Could not complete the ${title.toLowerCase()} flow.`, error);
-            showAccountToast('error', 'Could not update settings', error.message);
+            showAccountToast('error', title === 'Transfer data' ? 'Could not transfer data' : 'Could not update settings', error.message);
           } finally {
             if (submit.isConnected) submit.disabled = false;
           }
@@ -2351,105 +2174,81 @@ window.OrchidComponentLoader = {
         return;
       }
 
-      if (action === 'edit-email') {
-        openProfileEdit('Change email address', `
-          <form id="profile-edit-form" class="account-auth-form profile-edit-form" data-step="email">
-            <label class="profile-edit-field">New email address
-              <input name="new_email" type="email" maxlength="254" autocomplete="email" required placeholder="name@example.invalid" />
+      if (action === 'edit-password') {
+        openProfileEdit('Change password', `
+          <form id="profile-edit-form" class="account-auth-form profile-edit-form">
+            <label class="profile-edit-field">New password
+              <input id="profile-edit-new-password" name="new_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
             </label>
-            <button class="btn btn-primary" type="submit">Send verification codes</button>
+            <ul class="pw-rules" aria-live="polite" data-for="profile-edit-new-password">
+              <li data-rule="length">At least 8 characters</li>
+              <li data-rule="upper">At least 1 uppercase letter</li>
+              <li data-rule="number">At least 1 number</li>
+              <li data-rule="special">At least 1 special character (!@#$%^&amp;*)</li>
+            </ul>
+            <label class="profile-edit-field">Confirm new password
+              <input name="confirm_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
+            </label>
+            <button class="btn btn-primary" type="submit">Change password</button>
           </form>`, async (form) => {
-          if (form.dataset.step === 'email') {
-            const result = await accountRequest('/api/account/email/request', {
-              new_email: form.elements.new_email.value
-            });
-            body.querySelector('#profile-edit-description').textContent =
-              'Enter both six-digit codes to verify and save your new email.';
-            form.dataset.step = 'verify-email';
-            form.innerHTML = `
-              <p class="profile-edit-intro">Codes sent to ${result.sent_to.map((email) => `<strong>${email.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</strong>`).join(' and ')}.</p>
-              <label class="profile-edit-field">Code sent to current email
-                <input name="current_code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required />
-              </label>
-              <label class="profile-edit-field">Code sent to new email
-                <input name="new_code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required />
-              </label>
-              <button class="btn btn-primary" type="submit">Verify and save email</button>`;
-            form.querySelector('[name="current_code"]').focus();
-            showAccountToast('success', 'Verification codes sent', 'Check both email addresses for a code.');
-            return;
+          const password = form.elements.new_password.value;
+          if (!isValidOrchidPassword(password)) {
+            throw new Error('Password must be at least 8 characters and include an uppercase letter, a number, and a special character.');
           }
-          const result = await accountRequest('/api/account/email/verify', {
-            current_code: form.elements.current_code.value.trim(),
-            new_code: form.elements.new_code.value.trim()
-          });
-          profileAccount.email = result.email;
-          profilePages.querySelector('#profile-email-value').textContent = result.email;
-          updateProfileHeader();
+          if (password !== form.elements.confirm_password.value) {
+            throw new Error('The new passwords do not match.');
+          }
+          await accountRequest('/api/account/password/local', { new_password: password });
           window.OrchidModal.close();
-          showAccountToast('success', 'Email updated', 'Your new email was verified and saved.');
-        }, (body) => body.querySelector('[name="new_email"]').focus());
+          showAccountToast('success', 'Password updated', 'Your administrator password was changed.');
+        }, (body) => {
+          const input = body.querySelector('#profile-edit-new-password');
+          const list = body.querySelector('.pw-rules[data-for="profile-edit-new-password"]');
+          updateOrchidPasswordChecklist(input, list);
+          input.focus();
+        });
         return;
       }
 
-      if (action === 'edit-password') {
-        openProfileEdit('Change password', `
-          <div class="profile-edit-form">
-            <button class="btn btn-primary" id="profile-send-password-code" type="button">Send verification code</button>
-          </div>`, null, (body) => {
-          body.querySelector('#profile-send-password-code').addEventListener('click', async (event) => {
-            const sendButton = event.currentTarget;
-            sendButton.disabled = true;
-            try {
-              const result = await accountRequest('/api/account/password/request');
-              body.querySelector('#profile-edit-description').textContent =
-                `A verification code was sent to ${result.sent_to}. Enter it below to continue.`;
-              const form = document.createElement('form');
-              form.id = 'profile-edit-form';
-              form.className = 'account-auth-form profile-edit-form';
-              form.innerHTML = `
-                <label class="profile-edit-field">Verification code
-                  <input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required />
-                </label>
-                <label class="profile-edit-field">New password
-                  <input name="new_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
-                </label>
-                <label class="profile-edit-field">Confirm new password
-                  <input name="confirm_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
-                </label>
-                <button class="btn btn-primary" type="submit">Save password</button>`;
-              body.querySelector('.profile-edit-auth').appendChild(form);
-              body.querySelector('#profile-send-password-code').remove();
-              form.addEventListener('submit', async (event) => {
-                event.preventDefault();
-                const submit = form.querySelector('[type="submit"]');
-                submit.disabled = true;
-                try {
-                  if (form.elements.new_password.value !== form.elements.confirm_password.value) {
-                    throw new Error('The new passwords do not match.');
-                  }
-                  await accountRequest('/api/account/password/verify', {
-                    code: form.elements.code.value.trim(),
-                    new_password: form.elements.new_password.value
-                  });
-                  window.OrchidModal.close();
-                  showAccountToast('success', 'Password updated', 'Your administrator password was changed.');
-                } catch (error) {
-                  console.error('Could not complete the password change.', error);
-                  showAccountToast('error', 'Could not update settings', error.message);
-                } finally {
-                  if (submit.isConnected) submit.disabled = false;
-                }
-              });
-              form.querySelector('[name="code"]').focus();
-              showAccountToast('success', 'Verification code sent', `A code was sent to ${result.sent_to}.`);
-            } catch (error) {
-              console.error('Could not request an ORCHID password verification code.', error);
-              showAccountToast('error', 'Could not send code', error.message);
-              sendButton.disabled = false;
-            }
+      if (action === 'transfer-data') {
+        openProfileEdit('Transfer data', `
+          <form id="profile-edit-form" class="account-auth-form profile-edit-form database-transfer-form">
+            <section>
+              <h3>Export this computer</h3>
+              <p>Download a complete database backup, then move that file to the other computer.</p>
+              <p>The backup contains sensor history, placements, audit records, and the administrator password hash. Keep the file private.</p>
+              <a class="btn btn-secondary" href="/api/database/export" download>Download backup</a>
+            </section>
+            <section>
+              <h3>Import on this computer</h3>
+              <label class="profile-edit-field">Choose an ORCHID backup file
+                <input name="backup" type="file" accept=".db,application/octet-stream" required />
+              </label>
+              <p>Import replaces this computer's account and data. A safety backup is made first. After import, sign in with the password from the backup.</p>
+              <p>If ORCHID has not been set up on this computer yet, create an account first. Import replaces that account with the one in the backup.</p>
+              <button class="btn btn-primary" type="submit">Import and replace data</button>
+            </section>
+          </form>`, async (form) => {
+          const file = form.elements.backup.files[0];
+          if (!file) throw new Error('Choose an ORCHID database backup file.');
+          if (file.size > 1024 * 1024 * 1024) {
+            throw new Error('The backup file exceeds the 1 GB transfer limit.');
+          }
+          if (!window.confirm('Importing replaces the account and all data on this computer. A safety backup will be created first. Continue?')) {
+            return;
+          }
+          const response = await fetch('/api/database/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: file
           });
-        });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || `Database import failed (${response.status}).`);
+          window.OrchidModal.close();
+          showAccountToast('success', 'Database imported', 'Sign in again with the password from the imported backup.');
+          setTimeout(() => window.location.reload(), 1600);
+        }, (body) => body.querySelector('[name="backup"]').focus());
+        return;
       }
     });
 
@@ -2486,7 +2285,6 @@ window.OrchidComponentLoader = {
             <div class="profile-identity-copy">
               <span class="profile-identity-label">Administrator account</span>
               <strong id="profile-identity-name"></strong>
-              <span id="profile-identity-email"></span>
             </div>
             <span class="profile-secure-badge"><span aria-hidden="true"></span> Secure</span>
           </section>
@@ -2501,29 +2299,28 @@ window.OrchidComponentLoader = {
             </div>
           </section>
           <section class="profile-setting-card">
-            <button class="profile-edit-icon" type="button" data-profile-action="edit-email" aria-label="Edit email address" title="Edit email address">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
-            </button>
-            <div class="profile-setting-copy">
-              <span>Email address</span>
-              <strong id="profile-email-value"></strong>
-            </div>
-          </section>
-          <section class="profile-setting-card">
             <button class="profile-edit-icon" type="button" data-profile-action="edit-password" aria-label="Change password" title="Change password">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
             </button>
             <div class="profile-setting-copy">
               <span>Password</span>
               <strong>••••••••••</strong>
-              <small>Protected with email verification</small>
+              <small>Password changes are available only from this computer.</small>
+            </div>
+          </section>
+          <section class="profile-setting-card">
+            <button class="profile-edit-icon" type="button" data-profile-action="transfer-data" aria-label="Transfer database data" title="Transfer database data">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg>
+            </button>
+            <div class="profile-setting-copy">
+              <span>Transfer data</span>
+              <strong>Export or import a backup</strong>
+              <small>Move data between computers without syncing.</small>
             </div>
           </section>
         </div>`;
       profilePages.querySelector('#profile-name-value').textContent = profileAccount.display_name;
-      profilePages.querySelector('#profile-email-value').textContent = profileAccount.email || '—';
       profilePages.querySelector('#profile-identity-name').textContent = profileAccount.display_name;
-      profilePages.querySelector('#profile-identity-email').textContent = profileAccount.email || 'Administrator';
       profileModalStatus.textContent = '';
       profileModalClose?.focus();
       if (window.OrchidComponentLoader.mockMode) {

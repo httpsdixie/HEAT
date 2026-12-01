@@ -78,6 +78,36 @@ Label the USB drive clearly: **"ORCHID DB Backups"**.
 
 ---
 
+## Moving ORCHID data to another computer
+
+ORCHID stays offline and keeps its database on the computer running it. To
+move the current data to a different computer:
+
+1. On the old computer, open **System Settings → Transfer data** and download
+   a backup.
+2. Copy the downloaded file to a USB drive or other storage you can access
+   from the new computer.
+3. On the new computer, open ORCHID and sign in. If this is a fresh setup,
+   create an administrator password first.
+4. Open **System Settings → Transfer data**, choose the backup file, and
+   confirm the import.
+5. ORCHID creates a safety backup before replacing the database. After the
+   import, sign in again using the password from the transferred backup.
+
+The database carries the administrator account, password hash, readings,
+placements, and audit history. The password itself is not copied in
+readable form; use the same password to sign in on the new computer.
+Sessions do not transfer, so signing in again is expected.
+Keep the backup file private because it contains operational records.
+
+This is a one-time copy, not synchronization. Changes made afterward on one
+computer will not appear on the other. Before transferring back, make a
+fresh backup and choose which copy has the latest data; importing replaces
+the destination computer's account and data. If `.env` uses a custom
+`ORCHID_DB_FILE`, make sure the new computer points to the intended database.
+
+---
+
 ## Restoring from a backup
 
 If `orchid.db` is lost or corrupted, you can restore from the most recent

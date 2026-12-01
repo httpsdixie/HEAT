@@ -1,8 +1,8 @@
 """
 reset_password.py — ORCHID emergency administrator password reset
 
-Use this script when you are locked out of ORCHID and cannot receive a
-verification email (e.g. SMTP is not configured, or the email is unreachable).
+Use this script when you are locked out of ORCHID and cannot reset the
+password from the app.
 
 It runs entirely offline, requires no internet connection, and writes the new
 password hash directly to the SQLite database.
@@ -83,7 +83,7 @@ def main():
     print("=" * 60)
     print()
     print("  This tool resets the administrator password directly in")
-    print("  the database without requiring email verification.")
+    print("  the database on this computer.")
     print()
     print("  STOP ORCHID before continuing to avoid a database lock.")
     print()
@@ -99,7 +99,7 @@ def main():
         with closing(sqlite3.connect(str(DB_FILE), timeout=5)) as conn:
             conn.row_factory = sqlite3.Row
             account = conn.execute(
-                "SELECT display_name, email FROM admin_account WHERE id = 1"
+                "SELECT display_name FROM admin_account WHERE id = 1"
             ).fetchone()
     except sqlite3.OperationalError as err:
         print(f"ERROR: Could not read the database: {err}", file=sys.stderr)
@@ -111,7 +111,7 @@ def main():
         print("       Open ORCHID in a browser and complete first-time setup first.", file=sys.stderr)
         sys.exit(1)
 
-    print(f"  Account found: {account['display_name']} <{account['email']}>")
+    print(f"  Account found: {account['display_name']}")
     print()
 
     # Prompt for new password (twice, no echo)
@@ -166,7 +166,7 @@ def main():
 
     print()
     print("  ✅  Password updated successfully.")
-    print(f"      Account: {account['display_name']} <{account['email']}>")
+    print(f"      Account: {account['display_name']}")
     print(f"      Changed: {now}")
     print()
     print("  You can now start ORCHID and sign in with the new password.")

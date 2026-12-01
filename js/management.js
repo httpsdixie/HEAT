@@ -838,14 +838,16 @@
       account_created: 'Account created',
       account_profile_updated: 'Profile updated',
       account_email_updated: 'Email changed',
-      account_password_updated: 'Password changed'
+      account_password_updated: 'Password changed',
+      database_imported: 'Database imported'
     }[action] || action;
   }
 
   function auditDetails(event) {
     const details = event.details;
     if (event.action === 'session_login' || event.action === 'session_logout' ||
-        event.action === 'account_created' || event.action === 'account_password_updated') {
+        event.action === 'account_created' || event.action === 'account_password_updated' ||
+        event.action === 'database_imported') {
       return details.message;
     }
     if (event.action === 'account_profile_updated') return `Name changed from ${details.previous} to ${details.current}`;
@@ -1013,19 +1015,18 @@
       status.textContent = message;
       status.dataset.state = isError ? 'error' : 'success';
     };
-    const updateHeader = (name, email) => {
+    const updateHeader = (name) => {
       document.querySelectorAll('.user-name').forEach((el) => { el.textContent = name; });
-      document.querySelectorAll('.user-role').forEach((el) => { el.textContent = email; });
+      document.querySelectorAll('.user-role').forEach((el) => { el.textContent = 'Administrator'; });
       const avatar = document.getElementById('btn-user-avatar');
       if (avatar) {
         avatar.setAttribute('aria-label', `User Profile: ${name}`);
-        avatar.setAttribute('data-tip', email);
+        avatar.setAttribute('data-tip', name);
       }
       if (window.parent !== window) {
         window.parent.postMessage({
           type: 'orchid:account-updated',
-          display_name: name,
-          email
+          display_name: name
         }, window.location.origin);
       }
     };
@@ -1045,7 +1046,6 @@
       const account = await response.json();
       if (!response.ok) throw new Error(account.error || 'Could not load the administrator account.');
       document.getElementById('account-display-name').value = account.display_name;
-      document.getElementById('account-current-email').value = account.email;
 
       document.getElementById('account-profile-form').addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -1057,7 +1057,7 @@
             display_name: document.getElementById('account-display-name').value
           });
           account.display_name = result.display_name;
-          updateHeader(result.display_name, account.email);
+          updateHeader(result.display_name);
           setStatus('Profile updated.');
         } catch (error) {
           setStatus(error.message, true);
@@ -1066,111 +1066,21 @@
         }
       });
 
-      const emailForm = document.getElementById('account-email-form');
-      const emailVerifyForm = document.getElementById('account-email-verify-form');
-      emailForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const submit = emailForm.querySelector('button[type="submit"]');
-        submit.disabled = true;
-        try {
-          const result = await accountRequest('/api/account/email/request', {
-            new_email: document.getElementById('account-new-email').value
-          });
-          emailVerifyForm.hidden = false;
-          setStatus(`Verification codes sent to ${result.sent_to.join(' and ')}. They expire in 10 minutes.`);
-        } catch (error) {
-          setStatus(error.message, true);
-        } finally {
-          submit.disabled = false;
-        }
-      });
-      emailVerifyForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const submit = emailVerifyForm.querySelector('button[type="submit"]');
-        submit.disabled = true;
-        try {
-          const result = await accountRequest('/api/account/email/verify', {
-            current_code: document.getElementById('account-current-email-code').value,
-            new_code: document.getElementById('account-new-email-code').value
-          });
-          account.email = result.email;
-          document.getElementById('account-current-email').value = result.email;
-          document.getElementById('account-new-email').value = '';
-          emailVerifyForm.reset();
-          emailVerifyForm.hidden = true;
-          updateHeader(account.display_name, account.email);
-          setStatus('Email updated and verified at both addresses.');
-        } catch (error) {
-          setStatus(error.message, true);
-        } finally {
-          submit.disabled = false;
-        }
-      });
-
       const passwordForm = document.getElementById('account-password-form');
-      const passwordCodeForm = document.getElementById('account-password-code-form');
-      const passwordVerifyForm = document.getElementById('account-password-verify-form');
-      let pendingPasswordCode = null;
-
       passwordForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         const submit = passwordForm.querySelector('button[type="submit"]');
         submit.disabled = true;
-        pendingPasswordCode = null;
-        passwordCodeForm.reset();
-        passwordVerifyForm.reset();
-        passwordVerifyForm.hidden = true;
         try {
-          const result = await accountRequest('/api/account/password/request');
-          passwordCodeForm.hidden = false;
-          document.getElementById('account-password-code').focus();
-          setStatus(`A verification code was sent to ${result.sent_to}. It expires in 10 minutes.`);
-        } catch (error) {
-          setStatus(error.message, true);
-        } finally {
-          submit.disabled = false;
-        }
-      });
-
-      passwordCodeForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        const code = document.getElementById('account-password-code').value.trim();
-        if (!/^\d{6}$/.test(code)) {
-          setStatus('Enter the six-digit verification code.', true);
-          return;
-        }
-        pendingPasswordCode = code;
-        passwordCodeForm.hidden = true;
-        passwordVerifyForm.hidden = false;
-        document.getElementById('account-new-password').focus();
-        setStatus('Code accepted. Enter your new password.');
-      });
-
-      passwordVerifyForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const submit = passwordVerifyForm.querySelector('button[type="submit"]');
-        const newPassword = document.getElementById('account-new-password').value;
-        const confirmation = document.getElementById('account-new-password-confirm').value;
-        if (newPassword !== confirmation) {
-          setStatus('The new passwords do not match.', true);
-          return;
-        }
-        if (!pendingPasswordCode) {
-          setStatus('Verification code is missing. Please start over.', true);
-          return;
-        }
-        submit.disabled = true;
-        try {
-          await accountRequest('/api/account/password/verify', {
-            code: pendingPasswordCode,
+          const newPassword = document.getElementById('account-new-password').value;
+          const confirmation = document.getElementById('account-new-password-confirm').value;
+          if (newPassword !== confirmation) {
+            throw new Error('The new passwords do not match.');
+          }
+          await accountRequest('/api/account/password/local', {
             new_password: newPassword
           });
-          pendingPasswordCode = null;
           passwordForm.reset();
-          passwordCodeForm.reset();
-          passwordVerifyForm.reset();
-          passwordCodeForm.hidden = true;
-          passwordVerifyForm.hidden = true;
           setStatus('Password changed successfully.');
         } catch (error) {
           setStatus(error.message, true);

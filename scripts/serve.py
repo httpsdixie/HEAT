@@ -6,20 +6,19 @@ The bundled dashboard and map work without internet. Press Ctrl+C to stop.
 import argparse
 from contextlib import closing
 import datetime
-from email.message import EmailMessage
 import hashlib
 import hmac
 import http.server
+import ipaddress
 import json
 import math
 import os
 import re
 import secrets
-import smtplib
-import ssl
 import socketserver
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -54,7 +53,6 @@ def load_local_environment():
 load_local_environment()
 DB_FILE = os.environ.get("ORCHID_DB_FILE", os.path.join(DIR, "DB", "orchid.db"))
 DEMO_DIR = os.path.join(DIR, "demo")
-ADMIN_EMAIL = os.environ.get("ORCHID_ADMIN_EMAIL", "admin@orchid.local").strip()
 ADMIN_DISPLAY_NAME = "System Officer"
 ONLINE_WINDOW = datetime.timedelta(minutes=3)
 LOW_BATTERY_THRESHOLD_MV = 3400
@@ -63,10 +61,8 @@ MOCK_DATA_ENABLED = False
 DEMO_ACCOUNT = None
 DEMO_FIXTURES = {}
 SESSION_TTL_SECONDS = 8 * 60 * 60
-VERIFICATION_TTL_SECONDS = 10 * 60
-MAX_VERIFICATION_ATTEMPTS = 5
+MAX_DATABASE_TRANSFER_BYTES = 1024 * 1024 * 1024
 AUTH_SESSIONS = {}
-AUTH_CHALLENGES = {}
 AUTH_ATTEMPTS = {}
 MOCK_PLACEMENTS = {}
 MOCK_AUDIT_EVENTS = []
@@ -131,7 +127,7 @@ def load_demo_fixtures():
         password_hash = bytes.fromhex(account["password_hash"])
         if len(password_salt) != 16 or len(password_hash) != 32:
             raise ValueError
-        if not account["display_name"] or not account["email"]:
+        if not account["display_name"]:
             raise ValueError
         if not fixtures["nodes"] or not isinstance(fixtures["audit_events"], list):
             raise ValueError
@@ -139,7 +135,6 @@ def load_demo_fixtures():
         raise ValueError("The demo account or data fixtures are invalid.") from error
     DEMO_ACCOUNT = {
         "display_name": account["display_name"],
-        "email": account["email"].strip().lower(),
         "password_salt": password_salt,
         "password_hash": password_hash
     }
@@ -250,6 +245,187 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             raise ValueError("Request body must be a JSON object.")
         return payload
 
+    def handle_database_export(self):
+        if MOCK_DATA_ENABLED:
+            self.send_json(409, {"error": "Database export is unavailable in demo mode."})
+            return
+        if not os.path.isfile(DB_FILE):
+            self.send_json(404, {"error": "The ORCHID database was not found."})
+            return
+
+        with tempfile.TemporaryDirectory(prefix="orchid-export-") as temp_dir:
+            snapshot_path = os.path.join(temp_dir, "orchid_backup.db")
+            with closing(sqlite3.connect(DB_FILE, timeout=30)) as source:
+                with closing(sqlite3.connect(snapshot_path)) as snapshot:
+                    source.backup(snapshot, pages=128, sleep=0.05)
+
+            filename = "orchid_backup_{}.db".format(
+                datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
+            )
+            size = os.path.getsize(snapshot_path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(size))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            try:
+                with open(snapshot_path, "rb") as snapshot_file:
+                    while True:
+                        chunk = snapshot_file.read(64 * 1024)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+
+    @staticmethod
+    def validate_database_transfer(path):
+        required_columns = {
+            "readings": {
+                "id", "created_at", "node_id", "temperature", "humidity",
+                "pressure", "heat_index", "battery_mv", "status_flags", "weather"
+            },
+            "nodes": {"node_id", "last_seen", "last_battery_mv", "status_flags", "uptime_counter"},
+            "map_placements": {"node_id", "location_name", "latitude", "longitude"},
+            "audit_events": {"id", "created_at", "actor", "action", "node_id", "details"},
+            "admin_account": {
+                "id", "display_name", "password_salt", "password_hash", "created_at", "updated_at"
+            }
+        }
+        with closing(sqlite3.connect(path, timeout=30)) as connection:
+            check = [row[0] for row in connection.execute("PRAGMA quick_check")]
+            if check != ["ok"]:
+                raise ValueError("The selected file failed SQLite's integrity check.")
+
+            tables = {
+                row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+                )
+            }
+            if not set(required_columns).issubset(tables):
+                raise ValueError("The selected file is not a complete ORCHID database backup.")
+
+            for table, expected in required_columns.items():
+                columns = {
+                    row[1] for row in connection.execute(f"PRAGMA table_info({table})")
+                }
+                if not expected.issubset(columns):
+                    raise ValueError(f"The {table} table is missing required columns.")
+
+            unsupported_objects = connection.execute(
+                "SELECT name FROM sqlite_master WHERE type IN ('view', 'trigger')"
+            ).fetchall()
+            if unsupported_objects:
+                raise ValueError("The selected database contains unsupported views or triggers.")
+
+            initialize_storage_schema(connection)
+            connection.commit()
+            check = [row[0] for row in connection.execute("PRAGMA quick_check")]
+            if check != ["ok"]:
+                raise ValueError("The selected database could not be migrated safely.")
+            account = connection.execute(
+                "SELECT password_salt, password_hash FROM admin_account WHERE id = 1"
+            ).fetchone()
+            if (
+                not account
+                or not isinstance(account[0], bytes)
+                or not isinstance(account[1], bytes)
+                or len(account[0]) != 16
+                or len(account[1]) != 32
+            ):
+                raise ValueError("The selected backup does not contain a valid administrator account.")
+
+    def handle_database_import(self):
+        session = self.require_session()
+        if not session:
+            return
+        if MOCK_DATA_ENABLED:
+            self.send_json(409, {"error": "Database import is unavailable in demo mode."})
+            return
+        try:
+            if not ipaddress.ip_address(self.client_address[0]).is_loopback:
+                self.send_json(403, {"error": "Database import is available only from this computer."})
+                return
+        except ValueError:
+            self.send_json(403, {"error": "Database import is available only from this computer."})
+            return
+
+        if self.headers.get_content_type() not in ("application/octet-stream", "application/vnd.sqlite3"):
+            self.close_connection = True
+            self.send_json(400, {"error": "Choose an ORCHID database backup file to import."})
+            return
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            content_length = 0
+        if content_length <= 0:
+            self.close_connection = True
+            self.send_json(400, {"error": "The selected backup file is empty."})
+            return
+        if content_length > MAX_DATABASE_TRANSFER_BYTES:
+            self.close_connection = True
+            self.send_json(413, {"error": "The backup file exceeds the 1 GB transfer limit."})
+            return
+
+        with tempfile.TemporaryDirectory(prefix="orchid-import-") as temp_dir:
+            incoming_path = os.path.join(temp_dir, "incoming.db")
+            remaining = content_length
+            try:
+                with open(incoming_path, "wb") as incoming:
+                    while remaining:
+                        chunk = self.rfile.read(min(1024 * 1024, remaining))
+                        if not chunk:
+                            raise ValueError("The backup upload ended before the file was received.")
+                        incoming.write(chunk)
+                        remaining -= len(chunk)
+            except ValueError as error:
+                self.send_json(400, {"error": str(error)})
+                return
+            except OSError as error:
+                self.send_json(503, {"error": f"Could not receive the backup file: {error}"})
+                return
+
+            try:
+                self.validate_database_transfer(incoming_path)
+            except (sqlite3.Error, ValueError) as error:
+                self.send_json(400, {"error": f"Could not import this database backup: {error}"})
+                return
+
+            try:
+                from backup_db import create_backup
+                safety_backup = create_backup(
+                    source_file=DB_FILE,
+                    backup_dir=os.environ.get("ORCHID_BACKUP_DIR", os.path.join(DIR, "DB", "backups")),
+                    keep_copies=int(os.environ.get("ORCHID_BACKUP_KEEP", "7"))
+                )
+            except (OSError, sqlite3.Error, ValueError) as error:
+                self.send_json(503, {
+                    "error": f"Could not create a safety backup; no data was replaced: {error}"
+                })
+                return
+
+            try:
+                with closing(sqlite3.connect(incoming_path, timeout=30)) as source:
+                    with closing(sqlite3.connect(DB_FILE, timeout=30)) as destination:
+                        source.backup(destination, pages=128, sleep=0.05)
+                with closing(self.open_database()) as connection, connection:
+                    self.record_account_audit(connection, session["display_name"], "database_imported", {
+                        "message": "A database backup was imported from another computer."
+                    })
+            except (OSError, sqlite3.Error) as error:
+                self.send_json(503, {
+                    "error": f"Could not apply the backup. A safety copy was saved as {safety_backup.name}: {error}"
+                })
+                return
+
+        AUTH_SESSIONS.clear()
+        self.send_json(200, {
+            "database_imported": True,
+            "safety_backup": safety_backup.name
+        })
+
     def check_request_origin(self):
         origin = self.headers.get("Origin")
         host = self.headers.get("Host")
@@ -263,7 +439,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return DEMO_ACCOUNT
         if connection is not None:
             return connection.execute(
-                "SELECT display_name, email, password_salt, password_hash FROM admin_account WHERE id = 1"
+                "SELECT display_name, password_salt, password_hash FROM admin_account WHERE id = 1"
             ).fetchone()
         with closing(self.open_database()) as db:
             return self.account_row(db)
@@ -296,12 +472,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_json(401, {"error": "Please sign in to continue.", "code": "authentication_required"})
         return None
 
-    def establish_session(self, display_name, email):
+    def establish_session(self, display_name):
         token = secrets.token_urlsafe(32)
         token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
         AUTH_SESSIONS[token_hash] = {
             "display_name": display_name,
-            "email": email,
             "expires_at": time.time() + SESSION_TTL_SECONDS
         }
         self.send_response(200)
@@ -311,8 +486,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_session_cookie(token)
         self.end_headers()
         self.wfile.write(json.dumps({"authenticated": True, "account": {
-            "display_name": display_name,
-            "email": email
+            "display_name": display_name
         }}).encode("utf-8"))
 
     def code_request_rate_limited(self, key):
@@ -372,179 +546,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         _, candidate = self.hash_password(password, account["password_salt"])
         return hmac.compare_digest(candidate, account["password_hash"])
 
-    def create_verification(self, purpose, payload):
-        code = f"{secrets.randbelow(1_000_000):06d}"
-        salt = secrets.token_bytes(16)
-        AUTH_CHALLENGES[purpose] = {
-            **payload,
-            "salt": salt,
-            "code_hash": hashlib.sha256(salt + code.encode("ascii")).digest(),
-            "expires_at": time.time() + VERIFICATION_TTL_SECONDS,
-            "attempts": 0
-        }
-        return code
-
-    def consume_verification(self, purpose, code):
-        challenge = AUTH_CHALLENGES.get(purpose)
-        if not challenge or challenge["expires_at"] <= time.time():
-            AUTH_CHALLENGES.pop(purpose, None)
-            self.send_json(400, {"error": "That verification code expired. Request a new code."})
-            return None
-        if challenge["attempts"] >= MAX_VERIFICATION_ATTEMPTS:
-            AUTH_CHALLENGES.pop(purpose, None)
-            self.send_json(429, {"error": "Too many incorrect codes. Request a new code."})
-            return None
-        if not isinstance(code, str) or not re.fullmatch(r"\d{6}", code):
-            challenge["attempts"] += 1
-            self.send_json(400, {"error": "Enter the six-digit verification code."})
-            return None
-        candidate = hashlib.sha256(challenge["salt"] + code.encode("ascii")).digest()
-        if not hmac.compare_digest(candidate, challenge["code_hash"]):
-            challenge["attempts"] += 1
-            self.send_json(400, {"error": "That verification code is incorrect."})
-            return None
-        AUTH_CHALLENGES.pop(purpose, None)
-        return challenge
-
-    @staticmethod
-    def valid_email(value):
-        return isinstance(value, str) and len(value) <= 254 and re.fullmatch(
-            r"[^@\s]+@[^@\s]+\.[^@\s]+", value.strip()
-        ) is not None
-
-    def send_verification_email(self, recipient, code, purpose):
-        smtp_host = os.environ.get("ORCHID_SMTP_HOST", "").strip()
-        smtp_user = os.environ.get("ORCHID_SMTP_USER", "").strip()
-        smtp_password = os.environ.get("ORCHID_SMTP_PASSWORD", "")
-        sender = os.environ.get("ORCHID_SMTP_FROM", smtp_user).strip()
-        try:
-            smtp_port = int(os.environ.get("ORCHID_SMTP_PORT", "587"))
-        except ValueError as error:
-            raise ValueError("ORCHID_SMTP_PORT must be a valid port number.") from error
-        if not smtp_host or not sender:
-            raise RuntimeError(
-                "Email delivery is not configured. Set ORCHID_SMTP_HOST and ORCHID_SMTP_FROM before continuing."
-            )
-        purpose_label = purpose.replace("-", " ").title()
-        plain_text = (
-            f"Your ORCHID {purpose_label} verification code is: {code}\n\n"
-            "It expires in 10 minutes and can only be used once.\n"
-            "If you did not request this, you can safely ignore this message."
-        )
-        html_body = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ORCHID Verification Code</title>
-</head>
-<body style="margin:0;padding:0;background:#0d1b2e;font-family:'Segoe UI',Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
-         style="background:#0d1b2e;padding:40px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
-               style="max-width:480px;background:#111f35;border-radius:16px;
-                      border:1px solid #1e3358;overflow:hidden;">
-
-          <!-- Header band -->
-          <tr>
-            <td style="background:#1a2f50;padding:24px 32px;">
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-                <tr>
-                  <td style="width:36px;height:36px;background:#2d5fe8;border-radius:8px;
-                              text-align:center;vertical-align:middle;">
-                    <span style="color:#ffffff;font-size:20px;font-weight:700;
-                                 line-height:36px;display:inline-block;">O</span>
-                  </td>
-                  <td style="padding-left:12px;color:#8aafd4;
-                             font-size:11px;font-weight:600;letter-spacing:.12em;
-                             text-transform:uppercase;vertical-align:middle;">
-                    ORCHID &middot; Administrator Access
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Body -->
-          <tr>
-            <td style="padding:36px 32px 28px;">
-              <p style="margin:0 0 6px;color:#c8daf5;font-size:13px;font-weight:600;
-                        text-transform:uppercase;letter-spacing:.08em;">
-                {purpose_label} verification
-              </p>
-              <h1 style="margin:0 0 16px;color:#e8f0fc;font-size:22px;font-weight:700;
-                         line-height:1.3;">
-                Your verification code
-              </h1>
-              <p style="margin:0 0 28px;color:#8aafd4;font-size:14px;line-height:1.6;">
-                Use the code below to complete your {purpose_label.lower()}.
-                It&nbsp;expires in&nbsp;<strong style="color:#c8daf5;">10&nbsp;minutes</strong>
-                and can only be used once.
-              </p>
-
-              <!-- Code pill -->
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0"
-                     style="margin:0 auto 28px;">
-                <tr>
-                  <td style="background:#1a2f50;border:1px solid #2d5fe8;border-radius:12px;
-                              padding:18px 40px;text-align:center;">
-                    <span style="font-size:36px;font-weight:700;letter-spacing:.22em;
-                                 color:#ffffff;font-variant-numeric:tabular-nums;">
-                      {code}
-                    </span>
-                  </td>
-                </tr>
-              </table>
-
-              <p style="margin:0;color:#5a7aa8;font-size:12px;line-height:1.6;
-                        border-top:1px solid #1e3358;padding-top:20px;">
-                If you did not request this code, you can safely ignore this message.
-                Your account remains secure.
-              </p>
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="background:#0d1b2e;padding:16px 32px;
-                       border-top:1px solid #1e3358;">
-              <p style="margin:0;color:#3a5578;font-size:11px;text-align:center;">
-                ORCHID Weather Monitoring System &mdash; Ormoc City
-              </p>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>"""
-        message = EmailMessage()
-        message["Subject"] = f"ORCHID {purpose_label} verification code"
-        message["From"] = sender
-        message["To"] = recipient
-        message.set_content(plain_text)
-        message.add_alternative(html_body, subtype="html")
-        context = ssl.create_default_context()
-        try:
-            if smtp_port == 465:
-                with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15, context=context) as server:
-                    if smtp_user:
-                        server.login(smtp_user, smtp_password)
-                    server.send_message(message)
-            else:
-                with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
-                    server.starttls(context=context)
-                    if smtp_user:
-                        server.login(smtp_user, smtp_password)
-                    server.send_message(message)
-        except (OSError, smtplib.SMTPException) as error:
-            print(f"Could not send an ORCHID verification email: {error}", file=sys.stderr)
-            raise RuntimeError("The verification email could not be sent. Check the SMTP configuration and try again.") from error
-
     def record_account_audit(self, connection, actor, action, details):
         connection.execute("""
             INSERT INTO audit_events (created_at, actor, action, node_id, details)
@@ -572,21 +573,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return connection
 
     def handle_api_get(self, path, query=""):
-        if path == "/api/auth/launch-reset":
-            # Launch reset-password.bat in a new console window so the user
-            # can reset their password without needing to find the file manually.
-            import subprocess
-            bat = os.path.join(DIR, "reset-password.bat")
-            if os.path.isfile(bat):
-                subprocess.Popen(
-                    ["cmd.exe", "/c", "start", "ORCHID Password Reset", bat],
-                    shell=True
-                )
-                self.send_json(200, {"launched": True})
-            else:
-                self.send_json(404, {"error": "reset-password.bat not found."})
-            return
-
         if path == "/api/auth/status":
             if MOCK_DATA_ENABLED:
                 session = self.current_session(refresh=False)
@@ -595,11 +581,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "account_exists": True,
                     "authenticated": session is not None,
                     "mock_mode": True,
-                    "account_email": DEMO_ACCOUNT["email"],
-                    "mail_configured": False,
                     "account": {
-                        "display_name": session["display_name"],
-                        "email": session["email"]
+                        "display_name": session["display_name"]
                     } if session else None
                 })
                 return
@@ -609,14 +592,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 "setup_required": account is None,
                 "account_exists": account is not None,
                 "authenticated": session is not None,
-                "account_email": account["email"] if account else ADMIN_EMAIL,
-                "mail_configured": bool(
-                    os.environ.get("ORCHID_SMTP_HOST", "").strip() and
-                    os.environ.get("ORCHID_SMTP_FROM", os.environ.get("ORCHID_SMTP_USER", "")).strip()
-                ),
                 "account": {
-                    "display_name": session["display_name"],
-                    "email": session["email"]
+                    "display_name": session["display_name"]
                 } if session else None
             })
             return
@@ -627,9 +604,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.send_json(404, {"error": "Administrator account has not been set up."})
                 return
             self.send_json(200, {
-                "display_name": account["display_name"],
-                "email": account["email"],
-                "email_verified": True
+                "display_name": account["display_name"]
             })
             return
 
@@ -965,62 +940,54 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def handle_api_post(self, path):
         if not self.check_request_origin():
             return
+        if path == "/api/database/import":
+            self.handle_database_import()
+            return
+        if path == "/api/auth/password-reset/local":
+            try:
+                is_local_client = ipaddress.ip_address(self.client_address[0]).is_loopback
+            except ValueError:
+                is_local_client = False
+            if not is_local_client:
+                self.send_json(403, {"error": "Password reset is available only from this computer."})
+                return
         try:
             payload = self.request_body()
         except (ValueError, json.JSONDecodeError) as error:
             self.send_json(400, {"error": str(error)})
             return
 
-        if path == "/api/auth/password-reset/request":
-            if MOCK_DATA_ENABLED:
-                self.send_json(503, {"error": "Password recovery is not available in demonstration mode."})
-                return
-            if self.code_request_rate_limited(f"password-reset:{self.client_address[0]}"):
-                self.send_json(429, {"error": "Too many recovery requests. Try again in 15 minutes."})
-                return
-            account = self.account_row()
-            if account:
-                code = self.create_verification("password_reset", {"email": account["email"]})
-                try:
-                    self.send_verification_email(account["email"], code, "password reset")
-                except (RuntimeError, ValueError) as error:
-                    AUTH_CHALLENGES.pop("password_reset", None)
-                    self.send_json(503, {"error": str(error)})
-                    return
-            self.send_json(200, {
-                "verification_sent": True,
-                "message": "If administrator email is configured, a recovery code has been sent. It expires in 10 minutes."
-            })
-            return
-
-        if path == "/api/auth/password-reset/confirm":
-            if MOCK_DATA_ENABLED:
-                self.send_json(503, {"error": "Password recovery is not available in demonstration mode."})
-                return
+        if path == "/api/auth/password-reset/local":
             account = self.account_row()
             if not account:
                 self.send_json(400, {"error": "Administrator account has not been set up."})
+                return
+            if self.code_request_rate_limited(f"local-password-reset:{self.client_address[0]}"):
+                self.send_json(429, {"error": "Too many password reset attempts. Try again in 15 minutes."})
                 return
             password = payload.get("new_password")
             if not self.valid_password(password):
                 self.send_json(400, {"error": "Password must be 8–128 characters and include an uppercase letter, a number, and a special character."})
                 return
-            challenge = self.consume_verification("password_reset", payload.get("code"))
-            if not challenge:
-                return
-            if challenge["email"].lower() != account["email"].lower():
-                self.send_json(400, {"error": "The administrator email changed. Request a new recovery code."})
-                return
             salt, password_hash = self.hash_password(password)
             now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-            with closing(self.open_database()) as connection, connection:
-                connection.execute("""
-                    UPDATE admin_account SET password_salt = ?, password_hash = ?, updated_at = ?
-                    WHERE id = 1
-                """, (salt, password_hash, now))
-                self.record_account_audit(connection, account["display_name"], "account_password_updated", {
-                    "message": "Administrator password reset using an email verification code."
+            if MOCK_DATA_ENABLED:
+                DEMO_ACCOUNT.update({
+                    "password_salt": salt,
+                    "password_hash": password_hash
                 })
+                record_audit_event(None, "account_password_updated", {
+                    "message": "Administrator password reset from the local application."
+                }, actor=account["display_name"])
+            else:
+                with closing(self.open_database()) as connection, connection:
+                    connection.execute("""
+                        UPDATE admin_account SET password_salt = ?, password_hash = ?, updated_at = ?
+                        WHERE id = 1
+                    """, (salt, password_hash, now))
+                    self.record_account_audit(connection, account["display_name"], "account_password_updated", {
+                        "message": "Administrator password reset from the local application."
+                    })
             AUTH_SESSIONS.clear()
             self.send_json(200, {"password_reset": True})
             return
@@ -1035,7 +1002,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return
             salt, password_hash = self.hash_password(password)
             display_name = ADMIN_DISPLAY_NAME
-            email = DEMO_ACCOUNT["email"] if MOCK_DATA_ENABLED else ADMIN_EMAIL
             if MOCK_DATA_ENABLED:
                 DEMO_ACCOUNT.update({
                     "display_name": display_name,
@@ -1046,10 +1012,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 with closing(self.open_database()) as connection, connection:
                     connection.execute("""
                         INSERT INTO admin_account
-                            (id, display_name, email, password_salt, password_hash, created_at, updated_at)
-                        VALUES (1, ?, ?, ?, ?, ?, ?)
+                            (id, display_name, password_salt, password_hash, created_at, updated_at)
+                        VALUES (1, ?, ?, ?, ?, ?)
                     """, (
-                        display_name, email, salt, password_hash,
+                        display_name, salt, password_hash,
                         datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
                         datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
                     ))
@@ -1082,57 +1048,40 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     self.record_account_audit(connection, account["display_name"], "session_login", {
                         "message": "Administrator signed in with a password."
                     })
-            self.establish_session(account["display_name"], account["email"])
+            self.establish_session(account["display_name"])
             return
 
         session = self.require_session()
         if not session:
             return
 
-        if path == "/api/account/password/request":
-            if self.code_request_rate_limited(f"password-change:{self.client_address[0]}"):
-                self.send_json(429, {"error": "Too many password-change requests. Try again in 15 minutes."})
-                return
-            account = self.account_row()
-            code = self.create_verification("password_change", {"email": account["email"]})
-            try:
-                self.send_verification_email(account["email"], code, "password change")
-            except (RuntimeError, ValueError) as error:
-                AUTH_CHALLENGES.pop("password_change", None)
-                self.send_json(503, {"error": str(error)})
-                return
-            self.send_json(200, {
-                "verification_sent": True,
-                "sent_to": account["email"],
-                "expires_in_seconds": VERIFICATION_TTL_SECONDS
-            })
-            return
-
-        if path == "/api/account/password/verify":
+        if path == "/api/account/password/local":
             account = self.account_row()
             password = payload.get("new_password")
             if not self.valid_password(password):
                 self.send_json(400, {"error": "Password must be 8–128 characters and include an uppercase letter, a number, and a special character."})
                 return
-            challenge = self.consume_verification("password_change", payload.get("code"))
-            if not challenge:
-                return
-            if challenge["email"].lower() != account["email"].lower() or \
-                    session["email"].lower() != account["email"].lower():
-                self.send_json(400, {"error": "The administrator email changed. Request a new verification code."})
-                return
             salt, password_hash = self.hash_password(password)
             now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-            with closing(self.open_database()) as connection, connection:
-                connection.execute("""
-                    UPDATE admin_account SET password_salt = ?, password_hash = ?, updated_at = ?
-                    WHERE id = 1
-                """, (salt, password_hash, now))
-                self.record_account_audit(connection, account["display_name"], "account_password_updated", {
-                    "message": "Administrator password changed after email verification."
+            if MOCK_DATA_ENABLED:
+                DEMO_ACCOUNT.update({
+                    "password_salt": salt,
+                    "password_hash": password_hash
                 })
+                record_audit_event(None, "account_password_updated", {
+                    "message": "Administrator password changed from account settings."
+                }, actor=session["display_name"])
+            else:
+                with closing(self.open_database()) as connection, connection:
+                    connection.execute("""
+                        UPDATE admin_account SET password_salt = ?, password_hash = ?, updated_at = ?
+                        WHERE id = 1
+                    """, (salt, password_hash, now))
+                    self.record_account_audit(connection, session["display_name"], "account_password_updated", {
+                        "message": "Administrator password changed from account settings."
+                    })
             AUTH_SESSIONS.clear()
-            self.establish_session(account["display_name"], account["email"])
+            self.establish_session(account["display_name"])
             return
 
         if path == "/api/auth/logout":
@@ -1181,91 +1130,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json(200, {"updated": True, "display_name": display_name})
             return
 
-        if path == "/api/account/email/request":
-            if self.code_request_rate_limited(f"email:{self.client_address[0]}"):
-                self.send_json(429, {"error": "Too many email-change requests. Try again in 15 minutes."})
-                return
-            account = self.account_row()
-            new_email = payload.get("new_email", "").strip().lower() if isinstance(payload.get("new_email"), str) else ""
-            if not self.valid_email(new_email):
-                self.send_json(400, {"error": "Enter a valid new email address."})
-                return
-            if new_email == account["email"].lower():
-                self.send_json(400, {"error": "The new email is already your verified email."})
-                return
-            try:
-                current_code = f"{secrets.randbelow(1_000_000):06d}"
-                new_code = f"{secrets.randbelow(1_000_000):06d}"
-                salt = secrets.token_bytes(16)
-                AUTH_CHALLENGES["email"] = {
-                    "new_email": new_email,
-                    "current_email": account["email"],
-                    "salt": salt,
-                    "current_code_hash": hashlib.sha256(salt + current_code.encode("ascii")).digest(),
-                    "new_code_hash": hashlib.sha256(salt + new_code.encode("ascii")).digest(),
-                    "expires_at": time.time() + VERIFICATION_TTL_SECONDS,
-                    "attempts": 0
-                }
-                self.send_verification_email(account["email"], current_code, "current email")
-                self.send_verification_email(new_email, new_code, "new email")
-            except (RuntimeError, ValueError) as error:
-                AUTH_CHALLENGES.pop("email", None)
-                self.send_json(503, {"error": str(error)})
-                return
-            self.send_json(200, {
-                "verification_sent": True,
-                "sent_to": [account["email"], new_email],
-                "expires_in_seconds": VERIFICATION_TTL_SECONDS
-            })
-            return
-
-        if path == "/api/account/email/verify":
-            challenge = AUTH_CHALLENGES.get("email")
-            if not challenge or challenge["expires_at"] <= time.time():
-                AUTH_CHALLENGES.pop("email", None)
-                self.send_json(400, {"error": "Those verification codes expired. Request new codes."})
-                return
-            if challenge["attempts"] >= MAX_VERIFICATION_ATTEMPTS:
-                AUTH_CHALLENGES.pop("email", None)
-                self.send_json(429, {"error": "Too many incorrect codes. Request new codes."})
-                return
-            current_code = payload.get("current_code")
-            new_code = payload.get("new_code")
-            if not isinstance(current_code, str) or not re.fullmatch(r"\d{6}", current_code) or \
-                    not isinstance(new_code, str) or not re.fullmatch(r"\d{6}", new_code):
-                challenge["attempts"] += 1
-                self.send_json(400, {"error": "Enter both six-digit verification codes."})
-                return
-            current_hash = hashlib.sha256(challenge["salt"] + current_code.encode("ascii")).digest()
-            new_hash = hashlib.sha256(challenge["salt"] + new_code.encode("ascii")).digest()
-            if not hmac.compare_digest(current_hash, challenge["current_code_hash"]) or \
-                    not hmac.compare_digest(new_hash, challenge["new_code_hash"]):
-                challenge["attempts"] += 1
-                self.send_json(400, {"error": "One or both verification codes are incorrect."})
-                return
-            with closing(self.open_database()) as connection, connection:
-                connection.execute("""
-                    UPDATE admin_account SET email = ?, updated_at = ?
-                    WHERE id = 1
-                """, (
-                    challenge["new_email"],
-                    datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-                ))
-                self.record_account_audit(connection, session["display_name"], "account_email_updated", {
-                    "previous": challenge["current_email"],
-                    "current": challenge["new_email"]
-                })
-            AUTH_CHALLENGES.pop("email", None)
-            session["email"] = challenge["new_email"]
-            self.send_json(200, {"updated": True, "email": challenge["new_email"]            })
-            return
-
         self.send_json(404, {"error": "API endpoint not found."})
 
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == "/demo" or parsed.path.startswith("/demo/"):
             self.send_error(404)
+            return
+        if parsed.path == "/api/database/export":
+            if not self.require_session():
+                return
+            try:
+                self.handle_database_export()
+            except (sqlite3.Error, OSError) as error:
+                self.send_json(503, {"error": f"Could not export the database backup: {error}"})
             return
         if parsed.path.startswith("/api/"):
             try:
@@ -1288,7 +1166,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             self.handle_api_post(parsed.path)
         except (sqlite3.Error, OSError) as error:
-            self.send_json(503, {"error": f"Could not complete the account request: {error}"})
+            self.send_json(503, {"error": f"Could not complete the request: {error}"})
 
     def do_PUT(self):
         parsed = urlparse(self.path)
@@ -1509,13 +1387,33 @@ def initialize_storage_schema(connection):
         CREATE TABLE IF NOT EXISTS admin_account (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             display_name TEXT NOT NULL,
-            email TEXT NOT NULL UNIQUE COLLATE NOCASE,
             password_salt BLOB NOT NULL,
             password_hash BLOB NOT NULL,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )
     """)
+    account_columns = {
+        row[1] for row in connection.execute("PRAGMA table_info(admin_account)")
+    }
+    if "email" in account_columns:
+        connection.execute("ALTER TABLE admin_account RENAME TO admin_account_email_legacy")
+        connection.execute("""
+            CREATE TABLE admin_account (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                display_name TEXT NOT NULL,
+                password_salt BLOB NOT NULL,
+                password_hash BLOB NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        connection.execute("""
+            INSERT INTO admin_account (id, display_name, password_salt, password_hash, created_at, updated_at)
+            SELECT id, display_name, password_salt, password_hash, created_at, updated_at
+            FROM admin_account_email_legacy
+        """)
+        connection.execute("DROP TABLE admin_account_email_legacy")
 
 
 def load_mock_audit_events():

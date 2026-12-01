@@ -118,9 +118,8 @@
           <span>ORCHID · ADMINISTRATOR ACCESS</span>
         </div>
         <h2 id="account-auth-title">Sign in to ORCHID</h2>
-        <p class="account-auth-description" id="account-auth-description">Use the verified administrator account to continue.</p>
+        <p class="account-auth-description" id="account-auth-description">Use your administrator password to continue.</p>
         <form class="account-auth-form" id="auth-login-form" hidden>
-          <input id="auth-login-email" name="email" type="hidden" value="admin@orchid.local" />
           <label>Administrator password
             <span class="password-input-wrap">
               <input id="auth-login-password" name="password" type="password" autocomplete="current-password" required />
@@ -134,11 +133,35 @@
             </span>
           </label>
           <button class="btn btn-primary" type="submit">Sign in</button>
-          <button class="account-auth-link" id="auth-forgot-password" type="button">Forgot password?</button>
+          <button class="account-auth-link" id="auth-forgot-password" type="button" hidden>Forgot password?</button>
+        </form>
+        <form class="account-auth-form" id="auth-local-reset-form" hidden>
+          <label>New administrator password
+            <span class="password-input-wrap">
+              <input id="auth-local-reset-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+              <button class="password-visibility-toggle" type="button" aria-label="Show password" title="Show password">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path class="password-visibility-slash" d="m3 3 18 18" hidden></path>
+                </svg>
+              </button>
+            </span>
+          </label>
+          <ul class="pw-rules" aria-live="polite" data-for="auth-local-reset-password">
+            <li data-rule="length">At least 8 characters</li>
+            <li data-rule="upper">At least 1 uppercase letter</li>
+            <li data-rule="number">At least 1 number</li>
+            <li data-rule="special">At least 1 special character (!@#$%^&amp;*)</li>
+          </ul>
+          <label>Confirm new password
+            <input id="auth-local-reset-confirm" name="password-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+          </label>
+          <button class="btn btn-primary" type="submit">Reset password</button>
+          <button class="account-auth-link" id="auth-local-reset-back" type="button">Back to sign in</button>
         </form>
         <form class="account-auth-form" id="auth-setup-form" hidden>
           <input id="auth-setup-name" name="display_name" type="hidden" value="System Officer" />
-          <input id="auth-setup-email" name="email" type="hidden" value="admin@orchid.local" />
           <label>Create administrator password
             <span class="password-input-wrap">
               <input id="auth-setup-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
@@ -159,19 +182,6 @@
           </ul>
           <button class="btn btn-primary" type="submit">Save password</button>
         </form>
-        <div class="account-auth-recovery" id="auth-password-recovery" hidden>
-          <!-- Reset is handled by reset-password.bat, launched automatically -->
-          <form class="account-auth-form" id="auth-reset-request-form" hidden></form>
-          <form class="account-auth-form" id="auth-reset-otp-form" hidden>
-            <button id="auth-resend-code" hidden></button>
-          </form>
-          <form class="account-auth-form" id="auth-reset-confirm-form" hidden></form>
-          <p class="account-auth-step-hint" style="text-align:left;line-height:1.7">
-            The <strong>ORCHID Password Reset</strong> tool has opened in a new window.<br><br>
-            Follow the instructions there, then come back and sign in.
-          </p>
-          <button class="account-auth-link" id="auth-reset-back" type="button">Back to sign in</button>
-        </div>
         <p class="account-auth-status" id="account-auth-status" role="status" aria-live="polite"></p>
         <button class="account-auth-retry" id="auth-retry" type="button" hidden>Retry connection</button>
       </div>
@@ -279,128 +289,7 @@
     </div>
 
     <!-- Page slot — only one page visible at a time -->
-    <div class="profile-pages" id="profile-pages">
-
-      <!-- PAGE: main profile -->
-      <div class="profile-page" id="profile-page-main" data-page="main">
-        <section class="profile-section">
-          <h3 class="profile-section-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            Display name
-          </h3>
-          <form class="profile-form" id="profile-name-form">
-            <div class="profile-field-row">
-              <input id="profile-display-name" type="text" maxlength="80" autocomplete="name" required placeholder="Your name" />
-              <button class="btn btn-primary btn-sm" type="submit">Save</button>
-            </div>
-          </form>
-        </section>
-
-        <div class="profile-divider"></div>
-
-        <section class="profile-section">
-          <h3 class="profile-section-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-            Email address
-          </h3>
-          <p class="profile-current-value" id="profile-current-email">—</p>
-          <button class="btn btn-secondary btn-sm" id="profile-goto-email" type="button">Change email</button>
-        </section>
-
-        <div class="profile-divider"></div>
-
-        <section class="profile-section">
-          <h3 class="profile-section-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            Password
-          </h3>
-          <p class="profile-hint">Send a verification code to your email to set a new password.</p>
-          <button class="btn btn-secondary btn-sm" id="profile-goto-password" type="button">Change password</button>
-        </section>
-      </div><!-- /#profile-page-main -->
-
-      <!-- PAGE: email change -->
-      <div class="profile-page profile-page--sub" id="profile-page-email" data-page="email" hidden>
-        <!-- Step 0: enter new email -->
-        <section class="profile-section" id="profile-email-step-0">
-          <p class="profile-hint">Enter the new email address you want to use. Codes will be sent to both your current and new address.</p>
-          <form class="profile-form" id="profile-email-form">
-            <label class="profile-label">New email address
-              <input id="profile-new-email" type="email" maxlength="254" autocomplete="email" required placeholder="new@example.invalid" />
-            </label>
-            <button class="btn btn-primary btn-sm" type="submit">Send verification codes</button>
-          </form>
-        </section>
-        <!-- Step 1: enter both codes -->
-        <section class="profile-section" id="profile-email-step-1" hidden>
-          <p class="profile-hint" id="profile-email-hint">Check both your current and new email for a 6-digit code.</p>
-          <form class="profile-form" id="profile-email-verify-form">
-            <label class="profile-label">Code sent to current email
-              <input id="profile-email-current-code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="000000" required />
-            </label>
-            <label class="profile-label">Code sent to new email
-              <input id="profile-email-new-code" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="000000" required />
-            </label>
-            <button class="btn btn-primary btn-sm" type="submit">Confirm email change</button>
-          </form>
-        </section>
-      </div><!-- /#profile-page-email -->
-
-      <!-- PAGE: password change -->
-      <div class="profile-page profile-page--sub" id="profile-page-password" data-page="password" hidden>
-        <!-- Step 0: send code -->
-        <section class="profile-section" id="profile-pw-step-0">
-          <p class="profile-hint">A verification code will be sent to your email. Enter it on the next step before setting your new password.</p>
-          <form class="profile-form" id="profile-password-form">
-            <button class="btn btn-primary btn-sm" type="submit">Send verification code</button>
-          </form>
-        </section>
-        <!-- Step 1: enter OTP boxes -->
-        <section class="profile-section" id="profile-pw-step-1" hidden>
-          <p class="profile-hint" id="profile-password-hint">Enter the 6-digit code sent to your email.</p>
-          <form class="profile-form" id="profile-password-code-form">
-            <div class="otp-field" role="group" aria-label="Six-digit verification code">
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="one-time-code" aria-label="Digit 1" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 2" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 3" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 4" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 5" />
-              <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 6" />
-            </div>
-            <button class="btn btn-primary btn-sm" type="submit">Verify code</button>
-          </form>
-        </section>
-        <!-- Step 2: new password -->
-        <section class="profile-section" id="profile-pw-step-2" hidden>
-          <form class="profile-form" id="profile-password-verify-form">
-            <label class="profile-label">New password
-              <span class="password-input-wrap">
-                <input id="profile-new-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
-                <button class="password-visibility-toggle" type="button" aria-label="Show password" title="Show password">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/><path class="password-visibility-slash" d="m3 3 18 18" hidden/></svg>
-                </button>
-              </span>
-            </label>
-            <ul class="pw-rules" aria-live="polite" data-for="profile-new-password">
-              <li data-rule="length">At least 8 characters</li>
-              <li data-rule="upper">At least 1 uppercase letter</li>
-              <li data-rule="number">At least 1 number</li>
-              <li data-rule="special">At least 1 special character (!@#$%^&amp;*)</li>
-            </ul>
-            <label class="profile-label">Confirm new password
-              <span class="password-input-wrap">
-                <input id="profile-confirm-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
-                <button class="password-visibility-toggle" type="button" aria-label="Show password" title="Show password">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/><path class="password-visibility-slash" d="m3 3 18 18" hidden/></svg>
-                </button>
-              </span>
-            </label>
-            <button class="btn btn-primary btn-sm" type="submit">Change password</button>
-          </form>
-        </section>
-      </div><!-- /#profile-page-password -->
-
-    </div><!-- /.profile-pages -->
+    <div class="profile-pages" id="profile-pages"></div>
 
     <p class="profile-modal-status" id="profile-modal-status" role="status" aria-live="polite"></p>
   </div><!-- /.profile-modal-card -->

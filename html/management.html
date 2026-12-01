@@ -222,6 +222,7 @@
                     <option value="account_profile_updated">Profile updated</option>
                     <option value="account_email_updated">Email changed</option>
                     <option value="account_password_updated">Password changed</option>
+                    <option value="database_imported">Database imported</option>
                   </select>
                 </label>
                 <div id="audit-date-filter-mount"></div>
@@ -259,7 +260,7 @@
           <header class="management-audit-heading">
             <div>
               <h1 class="status-card-title" id="account-settings-title">Account &amp; Security</h1>
-              <p class="report-panel-subtitle">A shared administrator password protects this trusted local installation. Email changes are verified by code.</p>
+              <p class="report-panel-subtitle">A shared administrator password protects this trusted local installation.</p>
             </div>
           </header>
           <p class="account-settings-status" id="account-settings-status" role="status" aria-live="polite"></p>
@@ -273,48 +274,15 @@
                 <label>Administrator name
                   <input id="account-display-name" name="display_name" type="text" maxlength="80" required />
                 </label>
-                <label>Verified email
-                  <input id="account-current-email" type="email" readonly />
-                </label>
                 <button class="btn btn-primary" type="submit">Save profile</button>
-              </form>
-            </section>
-            <section class="account-settings-card" aria-labelledby="account-email-title">
-              <div>
-                <h2 id="account-email-title">Change email</h2>
-                <p>Verification codes are sent to both your current and new addresses.</p>
-              </div>
-              <form class="account-settings-form" id="account-email-form">
-                <label>New email
-                  <input id="account-new-email" type="email" autocomplete="email" maxlength="254" required />
-                </label>
-                <button class="btn btn-secondary" type="submit">Send verification codes</button>
-              </form>
-              <form class="account-settings-form account-verification-form" id="account-email-verify-form" hidden>
-                <label>Code sent to current email
-                  <input id="account-current-email-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
-                </label>
-                <label>Code sent to new email
-                  <input id="account-new-email-code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required />
-                </label>
-                <button class="btn btn-primary" type="submit">Verify and change email</button>
               </form>
             </section>
             <section class="account-settings-card" aria-labelledby="account-password-title">
               <div>
                 <h2 id="account-password-title">Change password</h2>
-                <p>A verification code will be sent to your current account email.</p>
+                <p>Password changes are available only from this computer.</p>
               </div>
               <form class="account-settings-form" id="account-password-form">
-                <button class="btn btn-secondary" type="submit">Send verification code</button>
-              </form>
-              <form class="account-settings-form account-verification-form" id="account-password-code-form" hidden>
-                <label>Six-digit verification code
-                  <input id="account-password-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
-                </label>
-                <button class="btn btn-secondary" type="submit">Verify code</button>
-              </form>
-              <form class="account-settings-form account-verification-form" id="account-password-verify-form" hidden>
                 <label>New password
                   <input id="account-new-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
                 </label>
@@ -331,7 +299,7 @@
   </div>
   <div id="toast-mount"></div>
   <div id="modal-mount"></div>
-  <script src="../components/components.js?v=58"></script>
-  <script src="../js/management.js?v=20"></script>
+  <script src="../components/components.js?v=65"></script>
+  <script src="../js/management.js?v=23"></script>
 </body>
 </html>
