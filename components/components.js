@@ -2308,10 +2308,10 @@ window.OrchidComponentLoader = {
               <small>Password changes are available only from this computer.</small>
             </div>
           </section>
-          <section class="profile-setting-card">
-            <button class="profile-edit-icon" type="button" data-profile-action="transfer-data" aria-label="Transfer database data" title="Transfer database data">
+          <section class="profile-setting-card" role="button" tabindex="0" data-profile-action="transfer-data" aria-label="Transfer database data" style="cursor:pointer">
+            <div class="profile-edit-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg>
-            </button>
+            </div>
             <div class="profile-setting-copy">
               <span>Transfer data</span>
               <strong>Export or import a backup</strong>
