@@ -572,6 +572,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return connection
 
     def handle_api_get(self, path, query=""):
+        if path == "/api/auth/launch-reset":
+            # Launch reset-password.bat in a new console window so the user
+            # can reset their password without needing to find the file manually.
+            import subprocess
+            bat = os.path.join(DIR, "reset-password.bat")
+            if os.path.isfile(bat):
+                subprocess.Popen(
+                    ["cmd.exe", "/c", "start", "ORCHID Password Reset", bat],
+                    shell=True
+                )
+                self.send_json(200, {"launched": True})
+            else:
+                self.send_json(404, {"error": "reset-password.bat not found."})
+            return
+
         if path == "/api/auth/status":
             if MOCK_DATA_ENABLED:
                 session = self.current_session(refresh=False)

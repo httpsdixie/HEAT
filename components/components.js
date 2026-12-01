@@ -428,14 +428,18 @@ window.OrchidComponentLoader = {
         }
       }
     });
-    forgotPasswordButton.addEventListener('click', () => {
+    forgotPasswordButton.addEventListener('click', async () => {
+      // Launch reset-password.bat locally instead of email recovery
+      try {
+        await fetch('/api/auth/launch-reset');
+      } catch (e) { /* ignore */ }
       loginForm.hidden = true;
       recovery.hidden = false;
       resetRequestForm.hidden = false;
       resetOtpForm.hidden = true;
       resetConfirmForm.hidden = true;
       verifiedResetCode = null;
-      status.textContent = '';
+      status.textContent = 'The password reset tool has been opened in a new window. Follow the instructions there, then come back and sign in.';
     });
     resetBackButton.addEventListener('click', () => {
       recovery.hidden = true;
