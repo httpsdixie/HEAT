@@ -975,7 +975,8 @@
               ? Number.isInteger(event.node_id) && validPlacement(details.previous)
               : (event.action === 'session_login' || event.action === 'session_logout')
                 ? (event.node_id === null || event.node_id === 0) && typeof details.message === 'string'
-                : (event.action === 'account_created' || event.action === 'account_password_updated')
+                : (event.action === 'account_created' || event.action === 'account_password_updated' ||
+                  event.action === 'database_imported')
                   ? event.node_id === 0 && typeof details.message === 'string'
                   : (event.action === 'account_profile_updated' || event.action === 'account_email_updated')
                     ? event.node_id === 0 && typeof details.previous === 'string' && typeof details.current === 'string'

@@ -896,9 +896,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
 
         if path == "/api/receiver/status":
-            import serial.tools.list_ports as _lp
-            ports = _lp.comports()
-            usb_ports = [p for p in ports if any(k in p.device for k in ['ttyACM', 'ttyUSB', 'COM'])]
+            if DIR not in sys.path:
+                sys.path.insert(0, DIR)
+            from DB.logger import _list_candidates
+            candidates, _ = _list_candidates()
+            usb_ports = [port for port, _ in candidates]
             connected = len(usb_ports) > 0
             device = usb_ports[0].device if connected else None
             description = usb_ports[0].description if connected else None

@@ -284,10 +284,28 @@
               </div>
               <form class="account-settings-form" id="account-password-form">
                 <label>New password
-                  <input id="account-new-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+                  <span class="password-input-wrap">
+                    <input id="account-new-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+                    <button class="password-visibility-toggle" type="button" aria-label="Show password" title="Show password">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path class="password-visibility-slash" d="m3 3 18 18" hidden></path>
+                      </svg>
+                    </button>
+                  </span>
                 </label>
                 <label>Confirm new password
-                  <input id="account-new-password-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+                  <span class="password-input-wrap">
+                    <input id="account-new-password-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required />
+                    <button class="password-visibility-toggle" type="button" aria-label="Show password" title="Show password">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path class="password-visibility-slash" d="m3 3 18 18" hidden></path>
+                      </svg>
+                    </button>
+                  </span>
                 </label>
                 <button class="btn btn-primary" type="submit">Change password</button>
               </form>
@@ -299,7 +317,7 @@
   </div>
   <div id="toast-mount"></div>
   <div id="modal-mount"></div>
-  <script src="../components/components.js?v=65"></script>
-  <script src="../js/management.js?v=23"></script>
+  <script src="../components/components.js?v=68"></script>
+  <script src="../js/management.js?v=25"></script>
 </body>
 </html>

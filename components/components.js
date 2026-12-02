@@ -450,15 +450,16 @@ window.OrchidComponentLoader = {
         }
       }
     });
-    gate.querySelectorAll('.password-visibility-toggle').forEach((toggle) => {
-      toggle.addEventListener('click', () => {
-        const password = toggle.parentElement.querySelector('input[type="password"], input[type="text"]');
-        const showPassword = password.type === 'password';
-        password.type = showPassword ? 'text' : 'password';
-        toggle.setAttribute('aria-label', showPassword ? 'Hide password' : 'Show password');
-        toggle.title = showPassword ? 'Hide password' : 'Show password';
-        toggle.querySelector('.password-visibility-slash').hidden = showPassword;
-      });
+    document.addEventListener('click', (event) => {
+      const toggle = event.target.closest('.password-visibility-toggle');
+      if (!toggle) return;
+      const password = toggle.parentElement.querySelector('input[type="password"], input[type="text"]');
+      const slash = toggle.querySelector('.password-visibility-slash');
+      const showPassword = password.type === 'password';
+      password.type = showPassword ? 'text' : 'password';
+      toggle.setAttribute('aria-label', showPassword ? 'Hide password' : 'Show password');
+      toggle.title = showPassword ? 'Hide password' : 'Show password';
+      slash.hidden = showPassword;
     });
     return restoreGate();
   },
@@ -1981,7 +1982,7 @@ window.OrchidComponentLoader = {
           badge.classList.add('badge-offline');
           badge.setAttribute('aria-label', 'No USB serial device detected');
           badge.title = 'No USB serial device detected';
-          if (text) text.textContent = 'Offline';
+          if (text) text.textContent = 'Disconnected';
         }
       } catch (error) {
         console.error('Could not check for a USB serial receiver.', error);
@@ -2007,10 +2008,11 @@ window.OrchidComponentLoader = {
     };
 
     let autoSyncCount = 0;
+    const isAutoRefreshPaused = () =>
+      window.orchidPlacementInProgress || document.body.classList.contains('modal-open');
     const dispatchDataRefresh = () => {
       if (refreshInProgress) return;
-      // Pause auto-refresh if the map placement panel has an unsaved draft
-      if (window.orchidPlacementInProgress) {
+      if (isAutoRefreshPaused()) {
         nextRefreshAt = Date.now() + refreshIntervalMs;
         return;
       }
@@ -2022,7 +2024,7 @@ window.OrchidComponentLoader = {
 
     const renderCountdown = () => {
       if (!syncEl) return;
-      if (window.orchidPlacementInProgress) {
+      if (isAutoRefreshPaused()) {
         syncEl.innerHTML = `Auto-refresh <strong>paused</strong>`;
         nextRefreshAt = Date.now() + refreshIntervalMs;
         return;
@@ -2178,7 +2180,16 @@ window.OrchidComponentLoader = {
         openProfileEdit('Change password', `
           <form id="profile-edit-form" class="account-auth-form profile-edit-form">
             <label class="profile-edit-field">New password
-              <input id="profile-edit-new-password" name="new_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
+              <span class="password-input-wrap">
+                <input id="profile-edit-new-password" name="new_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
+                <button class="password-visibility-toggle" type="button" aria-label="Show password" title="Show password">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path class="password-visibility-slash" d="m3 3 18 18" hidden></path>
+                  </svg>
+                </button>
+              </span>
             </label>
             <ul class="pw-rules" aria-live="polite" data-for="profile-edit-new-password">
               <li data-rule="length">At least 8 characters</li>
@@ -2187,7 +2198,16 @@ window.OrchidComponentLoader = {
               <li data-rule="special">At least 1 special character (!@#$%^&amp;*)</li>
             </ul>
             <label class="profile-edit-field">Confirm new password
-              <input name="confirm_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
+              <span class="password-input-wrap">
+                <input name="confirm_password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required />
+                <button class="password-visibility-toggle" type="button" aria-label="Show password" title="Show password">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path class="password-visibility-slash" d="m3 3 18 18" hidden></path>
+                  </svg>
+                </button>
+              </span>
             </label>
             <button class="btn btn-primary" type="submit">Change password</button>
           </form>`, async (form) => {
