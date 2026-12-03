@@ -398,7 +398,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 safety_backup = create_backup(
                     source_file=DB_FILE,
                     backup_dir=os.environ.get("ORCHID_BACKUP_DIR", os.path.join(DIR, "DB", "backups")),
-                    keep_copies=int(os.environ.get("ORCHID_BACKUP_KEEP", "7"))
+                    keep_copies=int(os.environ.get("ORCHID_BACKUP_KEEP", "12"))
                 )
             except (OSError, sqlite3.Error, ValueError) as error:
                 self.send_json(503, {

@@ -2,9 +2,10 @@
 # ============================================================
 # ORCHID — Linux Auto-Start Installer (systemd user services)
 #
-# Creates two systemd user units:
+# Creates three systemd user units:
 #   orchid-serve.service   — the web server (scripts/serve.py)
 #   orchid-logger.service  — the serial logger (DB/logger.py)
+#   orchid-backup.timer    — a monthly database backup
 #
 # Both start at login, restart automatically on failure, and
 # stop when you log out (user-level, no root required).
@@ -94,11 +95,39 @@ StandardError=journal
 WantedBy=default.target
 EOF
 
+# ── Write orchid-backup.service and .timer ────────────────────
+
+cat > "$UNIT_DIR/orchid-backup.service" <<EOF
+[Unit]
+Description=ORCHID Monthly Database Backup
+
+[Service]
+Type=oneshot
+WorkingDirectory=${ORCHID_DIR}
+ExecStart=${PYTHON} scripts/backup_db.py --monthly
+StandardOutput=journal
+StandardError=journal
+EOF
+
+cat > "$UNIT_DIR/orchid-backup.timer" <<EOF
+[Unit]
+Description=Run ORCHID Database Backup Monthly
+
+[Timer]
+OnCalendar=*-*-01 02:00:00
+Persistent=true
+Unit=orchid-backup.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
 # ── Enable both units ─────────────────────────────────────────
 
 systemctl --user daemon-reload
 systemctl --user enable orchid-serve.service
 systemctl --user enable orchid-logger.service
+systemctl --user enable --now orchid-backup.timer
 
 # Enable lingering so services start at boot even before the user
 # opens a desktop session (needed on headless / server installs).
@@ -108,6 +137,7 @@ if command -v loginctl > /dev/null 2>&1; then
 fi
 
 echo "  Done.  ORCHID will start automatically when you log in."
+echo "  A database backup will run monthly on the 1st at 02:00."
 echo ""
 echo "  To start right now without logging out:"
 echo "    systemctl --user start orchid-serve orchid-logger"

@@ -15,6 +15,7 @@ cd /d "%~dp0.."
 :: ============================================================
 
 set "TASK_NAME=ORCHID Dashboard"
+set "BACKUP_TASK_NAME=ORCHID Monthly Backup"
 set "ORCHID_DIR=%cd%"
 set "BAT_FILE=%ORCHID_DIR%\start-dashboard.bat"
 
@@ -57,7 +58,35 @@ if errorlevel 1 (
     exit /b 1
 )
 
+:: Register a separate monthly database backup task.
+:: It runs on the 1st of every month at 02:00.
+set "BACKUP_TR="
+if exist "%ORCHID_DIR%\python-runtime\python.exe" (
+    set "BACKUP_TR=\"%ORCHID_DIR%\python-runtime\python.exe\" \"%ORCHID_DIR%\scripts\backup_db.py\" --monthly"
+) else (
+    set "BACKUP_TR=py -3 \"%ORCHID_DIR%\scripts\backup_db.py\" --monthly"
+)
+
+schtasks /delete /tn "%BACKUP_TASK_NAME%" /f >nul 2>nul
+schtasks /create ^
+  /tn "%BACKUP_TASK_NAME%" ^
+  /tr "%BACKUP_TR%" ^
+  /sc monthly ^
+  /mo 1 ^
+  /d 1 ^
+  /st 02:00 ^
+  /ru "%USERDOMAIN%\%USERNAME%" ^
+  /rl limited ^
+  /f >nul
+
+if errorlevel 1 (
+    echo   ERROR: Could not register the monthly backup task.
+    pause
+    exit /b 1
+)
+
 echo   Done.  ORCHID will start automatically when you log in.
+echo   A database backup will run monthly on the 1st at 02:00.
 echo.
 echo   The task is named "%TASK_NAME%" in Task Scheduler.
 echo   To remove it, run setup\uninstall-autostart-windows.bat

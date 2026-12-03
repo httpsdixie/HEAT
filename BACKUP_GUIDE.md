@@ -14,14 +14,18 @@ administrator account — in a single file:
 DB/orchid.db
 ```
 
-The backup system automatically copies this file every time ORCHID starts.
-Copies are saved here:
+The backup system can copy this file every time ORCHID starts and can also
+create a separate scheduled monthly archive. Startup/recovery copies are saved
+here:
 
 ```
 DB/backups/orchid_backup_YYYY-MM-DDTHH-MM-SSZ.db
 ```
 
-The seven most recent copies are kept. Older ones are deleted automatically.
+The twelve most recent startup/recovery copies are kept by default. Older ones
+are deleted automatically. Monthly archives are saved separately in
+`DB/monthly_backups/` and are not automatically deleted while the retention
+period is being decided.
 
 ---
 
@@ -34,11 +38,38 @@ You will see a line like this in the startup window:
 ```
 Running database backup...
   Backup saved: orchid_backup_2026-11-18T10-30-00Z.db (1024 KB)
-  Backups kept: 4 / 7
+  Backups kept: 4 / 12
 Done.
 ```
 
 That means it worked. You do not need to do anything else.
+
+## Monthly scheduled backup
+
+Running the Windows or Linux auto-start installer also registers a monthly
+database archive:
+
+- **Day:** The 1st of every month
+- **Time:** 02:00 local time
+- **Storage:** `DB/monthly_backups/` unless `ORCHID_MONTHLY_BACKUP_DIR` is configured
+- **Filename:** One file per month, such as `orchid_monthly_backup_2026-12.db`
+- **Retention:** Older monthly archives are not automatically deleted
+
+The monthly archive is a full database snapshot, not a monthly summary report.
+It is kept separate so normal startup backups cannot remove it during their
+12-copy cleanup.
+
+**Linux:** The systemd timer runs missed schedules after the computer or user
+session becomes available again.
+
+**Windows:** Open Task Scheduler and check the task named
+**"ORCHID Monthly Backup"**. The task requires the user to be able to run
+scheduled tasks and should be left enabled. If the computer is off at 02:00,
+the missed archive is not automatically created; run
+`python-runtime\python.exe scripts\backup_db.py --monthly` after it is available.
+
+To create a monthly archive manually, run `python3 scripts/backup_db.py --monthly`
+on Linux, or the command above on Windows.
 
 If a line says **"Warning: backup did not complete"**, the system still starts
 normally, but the backup failed. Check the section below on what to do.
@@ -128,7 +159,8 @@ backup copy.
 
 ## Changing how many copies are kept
 
-The default is **7 copies** (roughly one week of daily startups).
+The default is **12 copies** (enough for one year of monthly schedules,
+while also retaining startup and manual copies until the 12-copy limit).
 
 To keep more or fewer copies, open `.env` in a text editor and add:
 
