@@ -7,8 +7,8 @@
 
   let SENSOR_NODES = [];
   const NODE_DATA = Object.create(null);
-  const ORMOC_CENTER = [11.00639, 124.6075];
-  const ORMOC_ZOOM = 13;
+  const ORMOC_CENTER = [11.01115, 124.60555];
+  const ORMOC_ZOOM = 17;
   const SENSOR_LOCATIONS = [];
   let sensorLayers = null;
   let legendTotalElement = null;
@@ -1862,12 +1862,12 @@
     const map = window.L.map(mapElement, {
       center: ORMOC_CENTER,
       zoom: ORMOC_ZOOM,
-      minZoom: 10,
-      maxZoom: 17,
+      minZoom: 16,
+      maxZoom: 19,
       zoomControl: false,
       scrollWheelZoom: true,
       preferCanvas: true,
-      maxBounds: [[10.82, 124.42], [11.22, 124.85]],
+      maxBounds: [[11.0085, 124.6035], [11.0140, 124.6080]],
       maxBoundsViscosity: 1,
       attributionControl: true
     });
@@ -1891,7 +1891,7 @@
           window.OrchidToast.show({
             variant: 'info',
             title: 'Geospatial Center',
-            message: 'Recentered to Ormoc City (11.0064°N, 124.6075°E)'
+            message: 'Recentered to EVSU Ormoc Campus'
           });
         });
         window.L.DomEvent.disableClickPropagation(container);
@@ -1970,7 +1970,7 @@
     let buildingLayer;
     let buildingDataRequested = false;
     const updateBuildingVisibility = () => {
-      if (map.getZoom() >= 15 && !window.ORCHID_OFFLINE_BUILDINGS && !buildingDataRequested) {
+      if (map.getZoom() >= 16 && !window.ORCHID_OFFLINE_BUILDINGS && !buildingDataRequested) {
         buildingDataRequested = true;
         const script = document.createElement('script');
         script.src = '../js/ormoc-building-data.js?v=2';
@@ -1983,11 +1983,11 @@
           }
         };
         document.head.appendChild(script);
-      } else if (map.getZoom() >= 15 && window.ORCHID_OFFLINE_BUILDINGS && !buildingLayer) {
+      } else if (map.getZoom() >= 16 && window.ORCHID_OFFLINE_BUILDINGS && !buildingLayer) {
         buildingLayer = window.L.geoJSON(window.ORCHID_OFFLINE_BUILDINGS, {
           style: { color: '#d7d1c7', weight: 0.5, fillColor: '#e7e1d7', fillOpacity: 0.95 }
         }).addTo(map);
-      } else if (map.getZoom() < 15 && buildingLayer && map.hasLayer(buildingLayer)) {
+      } else if (map.getZoom() < 16 && buildingLayer && map.hasLayer(buildingLayer)) {
         map.removeLayer(buildingLayer);
       }
     };
