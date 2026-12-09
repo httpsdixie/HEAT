@@ -1935,6 +1935,46 @@
       }
     ).addTo(map);
 
+    // EVSU Ormoc Campus boundary polygon
+    window.L.polygon([
+      [11.01265, 124.60450],
+      [11.01260, 124.60425],
+      [11.01230, 124.60410],
+      [11.01215, 124.60415],
+      [11.01175, 124.60420],
+      [11.01090, 124.60430],
+      [11.01020, 124.60440],
+      [11.00975, 124.60450],
+      [11.00960, 124.60470],
+      [11.00955, 124.60510],
+      [11.00965, 124.60545],
+      [11.00985, 124.60565],
+      [11.01020, 124.60590],
+      [11.01060, 124.60610],
+      [11.01090, 124.60620],
+      [11.01130, 124.60625],
+      [11.01175, 124.60620],
+      [11.01215, 124.60610],
+      [11.01250, 124.60590],
+      [11.01265, 124.60560],
+      [11.01270, 124.60520],
+      [11.01268, 124.60480],
+      [11.01265, 124.60450]
+    ], {
+      color: '#f59e0b',
+      weight: 2.5,
+      opacity: 0.9,
+      dashArray: '6 5',
+      lineCap: 'round',
+      lineJoin: 'round',
+      fillColor: '#f59e0b',
+      fillOpacity: 0.08
+    }).addTo(map).bindTooltip('EVSU — Ormoc Campus', {
+      permanent: false,
+      sticky: true,
+      className: 'offline-map-boundary-label'
+    });
+
     if (!window.ORCHID_OFFLINE_MAP) {
       console.error('The bundled Ormoc offline map data failed to load.');
       if (tileError) {
