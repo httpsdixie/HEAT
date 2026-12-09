@@ -12,11 +12,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
-BOUNDS = (124.47, 10.87, 124.79, 11.16)
+BOUNDS = (124.6035, 11.0085, 124.6080, 11.0140)
 OVERPASS_SERVERS = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
 ]
 OUTPUT_PATH = Path(__file__).resolve().parent.parent / "js" / "ormoc-map-data.js"
 BUILDING_OUTPUT_PATH = Path(__file__).resolve().parent.parent / "js" / "ormoc-building-data.js"
@@ -142,57 +142,20 @@ def write_bundle(path, variable, features):
 
 
 def main():
-    west, south, east, north = BOUNDS
-    mid_lng = (west + east) / 2
-    mid_lat = (south + north) / 2
+    # Campus area is small enough for a single Overpass request
+    cache_path = Path("/tmp/orchid_evsu.xml")
+    cache_path.unlink(missing_ok=True)  # always fetch fresh
+    print(f"Fetching EVSU campus data: {BOUNDS}")
+    root = fetch_overpass(BOUNDS)
+    print(f"  Got {len(root.findall('node'))} nodes, {len(root.findall('way'))} ways")
 
-    # Split into 4 quadrants to keep each request small enough
-    quadrants = [
-        (west,    south,   mid_lng, mid_lat),
-        (mid_lng, south,   east,    mid_lat),
-        (west,    mid_lat, mid_lng, north),
-        (mid_lng, mid_lat, east,    north),
-    ]
-
-    all_nodes = {}
-    all_ways = {}
-
-    for i, quad in enumerate(quadrants, 1):
-        cache_path = Path(f"/tmp/orchid_quad_{i}.xml")
-        if cache_path.exists():
-            print(f"Quadrant {i}/4: using cached data from {cache_path}")
-            root = ET.parse(cache_path).getroot()
-        else:
-            print(f"Fetching quadrant {i}/4: {quad}")
-            root = fetch_overpass(quad)
-            cache_path.write_bytes(ET.tostring(root))
-
-        for node in root.findall("node"):
-            all_nodes[node.get("id")] = node
-        for way in root.findall("way"):
-            all_ways[way.get("id")] = way
-        print(f"  Got {len(root.findall('node'))} nodes, {len(root.findall('way'))} ways")
-
-    print(f"Total: {len(all_nodes)} nodes, {len(all_ways)} ways — building features...")
-
-    # Build a synthetic root with merged elements
-    synthetic = ET.Element("osm")
-    for node in all_nodes.values():
-        synthetic.append(node)
-    for way in all_ways.values():
-        synthetic.append(way)
-
-    features, buildings = build_features(synthetic, BOUNDS)
+    features, buildings = build_features(root, BOUNDS)
     map_size = write_bundle(OUTPUT_PATH, "ORCHID_OFFLINE_MAP", features)
     building_size = write_bundle(BUILDING_OUTPUT_PATH, "ORCHID_OFFLINE_BUILDINGS", buildings)
 
-    # Clean up cache files
-    for i in range(1, 5):
-        Path(f"/tmp/orchid_quad_{i}.xml").unlink(missing_ok=True)
-
     print(
-        f"Wrote {len(features)} map features ({map_size/1024/1024:.2f} MB) and "
-        f"{len(buildings)} detailed buildings ({building_size/1024:.0f} KB)"
+        f"Wrote {len(features)} map features ({map_size/1024:.1f} KB) and "
+        f"{len(buildings)} buildings ({building_size/1024:.1f} KB)"
     )
 
 
