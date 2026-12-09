@@ -2212,43 +2212,18 @@
   function initAddSensor(map) {
     const panel = document.getElementById('add-sensor-panel');
     const select = document.getElementById('asf-node-id');
-    const mapLocationSelect = document.getElementById('asf-map-location');
     const locationInput = document.getElementById('asf-location');
     const saveButton = document.getElementById('btn-save-sensor');
     const cancelButton = document.getElementById('btn-cancel-placement');
     const status = document.getElementById('map-data-status');
-    if (!panel || !map || !select || !mapLocationSelect || !locationInput ||
+    if (!panel || !map || !select || !locationInput ||
         !saveButton || !cancelButton || !status) return;
 
     let draft = null;
     let placementMode = false;
     let activeNodeKey = null;
-    const namedMapLocations = getNamedMapLocations();
-    const mapLocationById = new Map(namedMapLocations.map((location) => [location.key, location]));
     const chosenNode = () => SENSOR_NODES.find((node) => node.key === (activeNodeKey || select.value));
     const availableNodes = () => SENSOR_NODES.filter((node) => !isDeployedNode(node));
-    const populateMapLocations = () => {
-      mapLocationSelect.replaceChildren(new Option(
-        namedMapLocations.length ? 'Pin or choose a place' : 'Named places unavailable', ''
-      ));
-      const groups = [
-        ['place', 'Areas & neighborhoods'],
-        ['landmark', 'Landmarks & sites'],
-        ['area', 'Named areas'],
-        ['road', 'Roads & streets']
-      ];
-      groups.forEach(([category, label]) => {
-        const locations = namedMapLocations.filter((location) => location.category === category);
-        if (!locations.length) return;
-        const group = document.createElement('optgroup');
-        group.label = label;
-        locations.forEach((location) => {
-          group.appendChild(new Option(location.name, location.key));
-        });
-        mapLocationSelect.appendChild(group);
-      });
-      mapLocationSelect._orchidDropdownSync?.();
-    };
     const setStatus = (message, state = 'success') => {
       status.textContent = message;
       status.dataset.state = state;
@@ -2260,11 +2235,8 @@
       saveButton.textContent = movingNode ? 'Save Movement' : 'Save Placement';
       saveButton.classList.toggle('map-add-sensor-action--move', movingNode);
       locationInput.disabled = !node;
-      mapLocationSelect.disabled = !node || namedMapLocations.length === 0;
       saveButton.disabled = !node || !locationInput.value.trim() || !draft;
       cancelButton.hidden = !placementMode && !draft;
-      // Push disabled-state change to the custom dropdown trigger button
-      mapLocationSelect._orchidDropdownSync?.();
     };
     const refreshNodes = (showConnectionStatus = false) => {
       const selectedKey = select.value;
@@ -2300,10 +2272,6 @@
       map.getContainer().style.cursor = '';
       select.value = '';
       activeNodeKey = null;
-      mapLocationSelect.value = '';
-      // Remove any dynamic "clicked" option
-      mapLocationSelect.querySelector('option[data-dynamic]')?.remove();
-      mapLocationSelect._orchidDropdownSync?.();
       locationInput.value = '';
       window.orchidPlacementInProgress = false;
       updateButtons();
@@ -2332,36 +2300,18 @@
     };
 
     refreshNodes(true);
-    populateMapLocations();
     select.addEventListener('change', () => {
       clearDraft();
       activeNodeKey = select.value || null;
-      // Clear any leftover dynamic "clicked" option before resetting
-      mapLocationSelect.querySelector('option[data-dynamic]')?.remove();
-      mapLocationSelect.value = '';
       locationInput.value = chosenNode()?.location || '';
       placementMode = Boolean(activeNodeKey);
       window.orchidPlacementInProgress = placementMode;
       map.getContainer().style.cursor = placementMode ? 'crosshair' : '';
       if (placementMode) {
-        setStatus('Choose a named place below, or click the map to place the pin manually.');
+        setStatus('Click the map to place the pin.');
       } else {
         setStatus('', 'success');
       }
-      updateButtons();
-      // Sync the custom dropdown UI to reflect the reset value and enabled/disabled state
-      mapLocationSelect._orchidDropdownSync?.();
-    });
-
-    mapLocationSelect.addEventListener('change', () => {
-      const location = mapLocationById.get(mapLocationSelect.value);
-      if (!location || !chosenNode()) return;
-      locationInput.value = location.name;
-      map.setView([location.latitude, location.longitude], Math.max(map.getZoom(), 16));
-      setDraftPin(location.latitude, location.longitude, location.name);
-      placementMode = true;
-      map.getContainer().style.cursor = 'crosshair';
-      setStatus(`Preview pin near ${location.name}. Click the map to fine-tune it, or save.`);
       updateButtons();
     });
     window.addEventListener('orchid:move-node-placement', (event) => {
@@ -2370,12 +2320,11 @@
       clearDraft();
       select.value = '';
       activeNodeKey = node.key;
-      mapLocationSelect.value = '';
       locationInput.value = node.location || '';
       placementMode = true;
       window.orchidPlacementInProgress = true;
       map.getContainer().style.cursor = 'crosshair';
-      setStatus(`Move ${node.id}: choose a named place or click the map to select its new location.`);
+      setStatus(`Moving Node ${node.id}: click the map to select its new location.`);
       updateButtons();
     });
     locationInput.addEventListener('input', updateButtons);
@@ -2385,46 +2334,11 @@
       if (!placementMode || !chosenNode()) return;
       const lat = event.latlng.lat;
       const lng = event.latlng.lng;
-      // Clear immediately so re-pinning doesn't show stale name
-      locationInput.value = '';
-      // Reset Place on map dropdown to a "locating..." placeholder
-      let dynamicOption = mapLocationSelect.querySelector('option[data-dynamic]');
-      if (!dynamicOption) {
-        dynamicOption = document.createElement('option');
-        dynamicOption.setAttribute('data-dynamic', 'true');
-        mapLocationSelect.insertBefore(dynamicOption, mapLocationSelect.firstChild);
-      }
-      dynamicOption.value = '__clicked__';
-      dynamicOption.textContent = `Locating…`;
-      mapLocationSelect.value = '__clicked__';
-      mapLocationSelect._orchidDropdownSync?.();
-      setDraftPin(lat, lng, '');
-      setStatus(`Pin at ${lat.toFixed(5)}, ${lng.toFixed(5)}. Looking up location…`);
+      const coords = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      locationInput.value = coords;
+      setDraftPin(lat, lng, coords);
+      setStatus(`Pin at ${coords}. Click again to move it, or save.`);
       updateButtons();
-      // Reverse geocode to auto-fill Place on map and Node Name
-      fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=16&addressdetails=1`)
-        .then((r) => r.json())
-        .then((data) => {
-          const a = data.address || {};
-          const name = a.neighbourhood || a.suburb || a.village || a.town ||
-                       a.city_district || a.quarter || a.hamlet ||
-                       a.road || data.display_name?.split(',')[0] || '';
-          dynamicOption.textContent = name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-          mapLocationSelect.value = '__clicked__';
-          mapLocationSelect._orchidDropdownSync?.();
-          if (name) {
-            locationInput.value = name;
-            setDraftPin(lat, lng, name);
-            setStatus(`Pin at ${lat.toFixed(5)}, ${lng.toFixed(5)} — ${name}. Click again to fine-tune, or save.`);
-          } else {
-            setStatus(`Pin at ${lat.toFixed(5)}, ${lng.toFixed(5)}. Click again to fine-tune, or save.`);
-          }
-          updateButtons();
-        })
-        .catch(() => {
-          dynamicOption.textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-          setStatus(`Pin at ${lat.toFixed(5)}, ${lng.toFixed(5)}. Click again to fine-tune, or save.`);
-        });
     });
     cancelButton.addEventListener('click', resetControls);
 
