@@ -1925,6 +1925,16 @@
       });
     });
 
+    // Satellite base tile layer (ESRI World Imagery)
+    window.L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+        maxZoom: 19,
+        maxNativeZoom: 19
+      }
+    ).addTo(map);
+
     if (!window.ORCHID_OFFLINE_MAP) {
       console.error('The bundled Ormoc offline map data failed to load.');
       if (tileError) {
@@ -1958,12 +1968,12 @@
       style: (feature) => {
         const tags = feature.properties;
         if (tags.natural === 'water' || tags.waterway === 'riverbank') {
-          return { color: '#91c8d7', weight: 1, fillColor: '#a9d5e0', fillOpacity: 1 };
+          return { color: '#91c8d7', weight: 1, fillColor: '#a9d5e0', fillOpacity: 0.3 };
         }
         if (tags.landuse === 'forest' || tags.landuse === 'grass' || tags.leisure) {
-          return { color: '#c7d9bb', weight: 0.6, fillColor: '#dce8d2', fillOpacity: 0.9 };
+          return { color: '#c7d9bb', weight: 0.6, fillColor: '#dce8d2', fillOpacity: 0.15 };
         }
-        return { color: '#e3ded5', weight: 0.7, fillColor: '#eee9df', fillOpacity: 0.8 };
+        return { color: '#e3ded5', weight: 0.7, fillColor: '#eee9df', fillOpacity: 0 };
       }
     }).addTo(map);
 
@@ -1985,7 +1995,7 @@
         document.head.appendChild(script);
       } else if (map.getZoom() >= 16 && window.ORCHID_OFFLINE_BUILDINGS && !buildingLayer) {
         buildingLayer = window.L.geoJSON(window.ORCHID_OFFLINE_BUILDINGS, {
-          style: { color: '#d7d1c7', weight: 0.5, fillColor: '#e7e1d7', fillOpacity: 0.95 }
+          style: { color: '#d7d1c7', weight: 0.8, fillColor: '#e7e1d7', fillOpacity: 0.15 }
         }).addTo(map);
       } else if (map.getZoom() < 16 && buildingLayer && map.hasLayer(buildingLayer)) {
         map.removeLayer(buildingLayer);
@@ -2019,79 +2029,6 @@
     }).addTo(map);
 
     // Ormoc City administrative boundary (OSM relation 5426241)
-    window.L.polygon([
-      [11.07931, 124.47717],
-      [11.05117, 124.49589],
-      [11.04085, 124.50195],
-      [11.03303, 124.5069],
-      [11.02477, 124.51242],
-      [11.01527, 124.5183],
-      [10.99798, 124.5303],
-      [10.99404, 124.53259],
-      [10.98066, 124.54036],
-      [10.9801,  124.54102],
-      [10.8781395, 124.6169004],
-      [10.94532, 124.67073],
-      [10.96146, 124.68395],
-      [10.962114, 124.684491],
-      [10.97978, 124.69912],
-      [10.99824, 124.71352],
-      [11.0000537, 124.7384729],
-      [11.0037794, 124.7897305],
-      [11.03055, 124.78374],
-      [11.04824, 124.7766],
-      [11.05267, 124.7757],
-      [11.06397, 124.76493],
-      [11.08335, 124.74796],
-      [11.10243, 124.72938],
-      [11.10729, 124.72382],
-      [11.11338, 124.71822],
-      [11.12075, 124.71143],
-      [11.12766, 124.70439],
-      [11.13692, 124.69567],
-      [11.15655, 124.67773],
-      [11.15323, 124.65743],
-      [11.1418,  124.642],
-      [11.13319, 124.62904],
-      [11.12496, 124.62552],
-      [11.10852, 124.62075],
-      [11.10653, 124.61909],
-      [11.10677, 124.61288],
-      [11.10934, 124.60291],
-      [11.11114, 124.58908],
-      [11.11243, 124.58109],
-      [11.1161,  124.56098],
-      [11.12443, 124.55516],
-      [11.12832, 124.55329],
-      [11.13305, 124.55179],
-      [11.13678, 124.54964],
-      [11.1392,  124.54729],
-      [11.14032, 124.54425],
-      [11.14032, 124.54127],
-      [11.13966, 124.5384],
-      [11.13816, 124.53349],
-      [11.13686, 124.5295],
-      [11.13298, 124.52016],
-      [11.12914, 124.51141],
-      [11.12082, 124.50555],
-      [11.11298, 124.50038],
-      [11.1124596, 124.4999737],
-      [11.10463, 124.49386],
-      [11.07931, 124.47717]
-    ], {
-      color: '#3b82f6',
-      weight: 2,
-      opacity: 0.95,
-      dashArray: '7 6',
-      lineCap: 'round',
-      lineJoin: 'round',
-      fillColor: '#3b82f6',
-      fillOpacity: 0.06
-    }).addTo(map).bindTooltip('Ormoc City boundary', {
-      sticky: true,
-      className: 'offline-map-boundary-label'
-    });
-
     window.L.geoJSON(collection(roadFeatures), {
       style: (feature) => {
         const road = feature.properties.highway;
