@@ -1829,10 +1829,10 @@ window.OrchidComponentLoader = {
           hideFooter: true,
           bodyHtml: `
             <div style="padding:4px 0 8px;">
-              <p style="font-size:0.7rem;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:var(--text-secondary);margin:0 0 14px;">Effective: ${new Date().getFullYear()} · ORCHID Heat Index Monitoring System</p>
+              <p style="font-size:0.7rem;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:var(--text-secondary);margin:0 0 14px;">Effective: ${new Date().getFullYear()} · EVSU ORCHID Heat Index Monitoring System</p>
 
               <p style="color:var(--text-body);font-size:0.88rem;line-height:1.65;margin:0 0 16px;">
-                ORCHID is a local environmental monitoring system operated by the City Government of Ormoc. This notice explains what data the system collects, how it is used, and how it is protected.
+                EVSU ORCHID is a local environmental monitoring system operated by Eastern Visayas State University — Ormoc Campus. This notice explains what data the system collects, how it is used, and how it is protected.
               </p>
 
               <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--color-accent-light);margin:0 0 6px;">What We Collect</p>
@@ -1876,12 +1876,12 @@ window.OrchidComponentLoader = {
             <div style="text-align:center;padding:8px 0 20px;">
               <img src="/assets/ORCHID_Logo.png" alt="ORCHID Logo"
                    style="width:68px;height:68px;object-fit:contain;margin:0 auto 16px;display:block;" />
-              <h3 style="margin:0 0 4px;color:var(--text-white);font-size:1.3rem;">ORCHID</h3>
+              <h3 style="margin:0 0 4px;color:var(--text-white);font-size:1.3rem;">EVSU ORCHID</h3>
               <p style="font-size:0.68rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--color-accent-light);margin:0 0 16px;">
-                Ormoc City Heat Index Device
+                Eastern Visayas State University — Ormoc Campus
               </p>
               <p style="color:var(--text-secondary);font-size:0.87rem;line-height:1.65;max-width:420px;margin:0 auto 24px;">
-                ORCHID is a real-time environmental heat index monitoring system developed for the City Government of Ormoc. It collects temperature, humidity, pressure, and heat index readings from deployed sensor nodes to support public health advisories and climate analysis.
+                EVSU ORCHID is a real-time environmental heat index monitoring system developed by Eastern Visayas State University — Ormoc Campus. It collects temperature, humidity, pressure, and heat index readings from deployed sensor nodes to support public health advisories and climate analysis.
               </p>
               <div style="height:1px;background:var(--border-soft);margin:0 0 20px;"></div>
               <p style="font-size:0.68rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--color-accent-light);margin:0 0 14px;">
@@ -2309,19 +2309,19 @@ window.OrchidComponentLoader = {
             <span class="profile-secure-badge"><span aria-hidden="true"></span> Secure</span>
           </section>
           <p class="profile-settings-caption">Manage your sign-in details</p>
-          <section class="profile-setting-card">
-            <button class="profile-edit-icon" type="button" data-profile-action="edit-name" aria-label="Edit display name" title="Edit display name">
+          <section class="profile-setting-card" role="button" tabindex="0" data-profile-action="edit-name" aria-label="Edit display name" style="cursor:pointer">
+            <div class="profile-edit-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
-            </button>
+            </div>
             <div class="profile-setting-copy">
               <span>Display name</span>
               <strong id="profile-name-value"></strong>
             </div>
           </section>
-          <section class="profile-setting-card">
-            <button class="profile-edit-icon" type="button" data-profile-action="edit-password" aria-label="Change password" title="Change password">
+          <section class="profile-setting-card" role="button" tabindex="0" data-profile-action="edit-password" aria-label="Change password" style="cursor:pointer">
+            <div class="profile-edit-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
-            </button>
+            </div>
             <div class="profile-setting-copy">
               <span>Password</span>
               <strong>••••••••••</strong>

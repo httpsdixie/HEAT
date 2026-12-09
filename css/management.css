@@ -469,7 +469,7 @@
   top: 0;
   z-index: 1;
   border-bottom: 1px solid var(--border-accent);
-  background: #101f46;
+  background: #1a0a0a;
   color: var(--text-label);
 }
 
