@@ -25,7 +25,11 @@ set -eu
 
 ORCHID_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 UNIT_DIR="$HOME/.config/systemd/user"
-PYTHON="$(command -v python3 || true)"
+if [ -x "$ORCHID_DIR/.venv/bin/python" ]; then
+    PYTHON="$ORCHID_DIR/.venv/bin/python"
+else
+    PYTHON="$(command -v python3 || true)"
+fi
 
 echo ""
 echo "  ORCHID — Linux Auto-Start Installer"

@@ -52,7 +52,7 @@ ORCHID\
 
 Still in Command Prompt inside `python-runtime\`:
 ```
-python.exe -m pip install pyserial --target=.
+python.exe -m pip install -r ..\requirements.txt --target=.
 ```
 
 ---
