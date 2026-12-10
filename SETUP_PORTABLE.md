@@ -17,7 +17,7 @@ You should now have:
 ```
 ORCHID\
   python-runtime\
-    python.exe
+    pyt  hon.exe
     python312.zip
     python312.dll
     ...
