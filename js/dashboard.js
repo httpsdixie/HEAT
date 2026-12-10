@@ -1925,6 +1925,14 @@
       });
     });
 
+    // Google Maps satellite tile layer — no API key needed for display
+    window.L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+      subdomains: ['0', '1', '2', '3'],
+      attribution: 'Map data &copy; Google',
+      maxZoom: 21,
+      maxNativeZoom: 20
+    }).addTo(map);
+
     // EVSU Ormoc Campus boundary polygon
     window.L.polygon([
       [11.01265, 124.60450],
@@ -1998,12 +2006,12 @@
       style: (feature) => {
         const tags = feature.properties;
         if (tags.natural === 'water' || tags.waterway === 'riverbank') {
-          return { color: '#91c8d7', weight: 1, fillColor: '#a9d5e0', fillOpacity: 1 };
+          return { color: '#91c8d7', weight: 1, fillColor: '#a9d5e0', fillOpacity: 0.2 };
         }
         if (tags.landuse === 'forest' || tags.landuse === 'grass' || tags.leisure) {
-          return { color: '#c7d9bb', weight: 0.6, fillColor: '#dce8d2', fillOpacity: 0.9 };
+          return { color: '#c7d9bb', weight: 0.6, fillColor: '#dce8d2', fillOpacity: 0 };
         }
-        return { color: '#e3ded5', weight: 0.7, fillColor: '#eee9df', fillOpacity: 0.8 };
+        return { color: '#e3ded5', weight: 0.5, fillColor: '#eee9df', fillOpacity: 0 };
       }
     }).addTo(map);
 
@@ -2025,7 +2033,7 @@
         document.head.appendChild(script);
       } else if (map.getZoom() >= 16 && window.ORCHID_OFFLINE_BUILDINGS && !buildingLayer) {
         buildingLayer = window.L.geoJSON(window.ORCHID_OFFLINE_BUILDINGS, {
-          style: { color: '#d7d1c7', weight: 0.5, fillColor: '#e7e1d7', fillOpacity: 0.95 }
+          style: { color: '#ffffff', weight: 0.8, fillColor: '#ffffff', fillOpacity: 0, opacity: 0.3 }
         }).addTo(map);
       } else if (map.getZoom() < 16 && buildingLayer && map.hasLayer(buildingLayer)) {
         map.removeLayer(buildingLayer);
